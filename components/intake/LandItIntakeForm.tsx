@@ -1,0 +1,290 @@
+"use client";
+
+// ─────────────────────────────────────────────────────────────────────────────
+// components/intake/LandItIntakeForm.tsx — LandIt Module Intake
+// Sprint: Intake Forms — 2026-08-02
+// ─────────────────────────────────────────────────────────────────────────────
+
+import { useState } from "react";
+import { ArrowRight, ChevronDown } from "lucide-react";
+import type { LandItFormData } from "@/hooks/useModuleIntake";
+
+// ─── Data ─────────────────────────────────────────────────────────────────────
+
+const INDUSTRIES = [
+  "Technology / Software",
+  "Finance / Banking",
+  "Consulting",
+  "Healthcare",
+  "Marketing",
+  "Sales",
+  "Operations",
+  "Product Management",
+  "Design / UX",
+  "Data / Analytics",
+  "Education",
+  "Legal",
+  "Real Estate",
+  "Other",
+];
+
+const EXPERIENCE_OPTIONS = [
+  { value: "student",  emoji: "🎓", label: "Student / Intern",      sub: "0 years" },
+  { value: "early",    emoji: "🌱", label: "Early Career",           sub: "1–2 years" },
+  { value: "building", emoji: "📈", label: "Building Momentum",      sub: "3–5 years" },
+  { value: "seasoned", emoji: "💼", label: "Seasoned Professional",  sub: "6–10 years" },
+  { value: "senior",   emoji: "🎯", label: "Senior / Lead",          sub: "10+ years" },
+];
+
+const PRACTICE_OPTIONS = [
+  { value: "resume",         label: "Resume Review" },
+  { value: "mock_interview", label: "Mock Interview" },
+  { value: "salary",         label: "Salary Negotiation" },
+  { value: "cover_letter",   label: "Cover Letter" },
+];
+
+// ─── Component ────────────────────────────────────────────────────────────────
+
+interface Props {
+  prefillData?: Record<string, unknown> | null;
+  onSubmit: (data: LandItFormData) => Promise<void>;
+  onSkip: () => void;
+}
+
+export default function LandItIntakeForm({ prefillData, onSubmit, onSkip }: Props) {
+  const [industry, setIndustry] = useState<string>(
+    (prefillData?.landit_industry as string) ?? ""
+  );
+  const [customIndustry, setCustomIndustry] = useState<string>("");
+  const [targetRole, setTargetRole] = useState<string>(
+    (prefillData?.landit_target_role as string) ?? ""
+  );
+  const [experience, setExperience] = useState<string>(
+    (prefillData?.landit_experience as string) ?? ""
+  );
+  const [practiceAreas, setPracticeAreas] = useState<string[]>(
+    (prefillData?.landit_practice_areas as string[]) ?? []
+  );
+  const [challenge, setChallenge] = useState<string>(
+    (prefillData?.landit_challenge as string) ?? ""
+  );
+  const [submitting, setSubmitting] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const effectiveIndustry = industry === "Other" ? customIndustry.trim() : industry;
+
+  function togglePractice(val: string) {
+    setPracticeAreas((prev) =>
+      prev.includes(val) ? prev.filter((v) => v !== val) : [...prev, val]
+    );
+  }
+
+  function validate(): boolean {
+    const e: Record<string, string> = {};
+    if (!effectiveIndustry) e.industry = "Give us an industry — even if it's a guess.";
+    if (!targetRole.trim()) e.targetRole = "Give us a target role — even if it's a guess.";
+    if (!experience) e.experience = "We need this to match your practice to your level.";
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  }
+
+  async function handleSubmit() {
+    if (!validate()) return;
+    setSubmitting(true);
+    try {
+      await onSubmit({
+        landit_industry: effectiveIndustry,
+        landit_target_role: targetRole.trim(),
+        landit_experience: experience,
+        landit_practice_areas: practiceAreas,
+        landit_challenge: challenge.trim(),
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div>
+        <p className="text-signal text-xs font-black uppercase tracking-widest mb-1">
+          Step 1 of 1 — Your Job Search Context
+        </p>
+        <h2 className="text-clean font-black text-2xl mb-1 leading-tight">
+          Let&apos;s set you up for the job you actually want.
+        </h2>
+        <p className="text-edge text-sm">
+          A few quick answers and your AI coach knows exactly where to push.
+        </p>
+      </div>
+
+      {/* Industry */}
+      <div>
+        <label className="block text-edge/80 text-xs font-semibold uppercase tracking-wider mb-2">
+          What industry are you in — or targeting?
+        </label>
+        <div className="relative">
+          <select
+            value={industry}
+            onChange={(e) => setIndustry(e.target.value)}
+            className="w-full bg-obsidian/60 border border-edge/20 text-clean rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-signal/60 transition-colors appearance-none cursor-pointer"
+          >
+            <option value="" disabled className="text-edge/40 bg-chamber">
+              e.g. Technology, Finance, Healthcare…
+            </option>
+            {INDUSTRIES.map((ind) => (
+              <option key={ind} value={ind} className="bg-chamber">
+                {ind}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            size={14}
+            className="absolute right-4 top-1/2 -translate-y-1/2 text-edge pointer-events-none"
+          />
+        </div>
+        {industry === "Other" && (
+          <input
+            type="text"
+            placeholder="Type your industry"
+            value={customIndustry}
+            onChange={(e) => setCustomIndustry(e.target.value)}
+            className="mt-2 w-full bg-obsidian/60 border border-edge/20 text-clean placeholder-edge/40 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-signal/60 transition-colors"
+          />
+        )}
+        {errors.industry && (
+          <p className="text-flag text-xs mt-1">{errors.industry}</p>
+        )}
+      </div>
+
+      {/* Target role */}
+      <div>
+        <label className="block text-edge/80 text-xs font-semibold uppercase tracking-wider mb-2">
+          What role are you going for?
+        </label>
+        <input
+          type="text"
+          placeholder="e.g. Senior Product Manager, Software Engineer, Marketing Director"
+          value={targetRole}
+          onChange={(e) => setTargetRole(e.target.value)}
+          className="w-full bg-obsidian/60 border border-edge/20 text-clean placeholder-edge/40 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-signal/60 transition-colors"
+        />
+        <p className="text-edge/50 text-xs mt-1">
+          Be specific — the more precise, the better your practice questions.
+        </p>
+        {errors.targetRole && (
+          <p className="text-flag text-xs mt-1">{errors.targetRole}</p>
+        )}
+      </div>
+
+      {/* Experience level */}
+      <div>
+        <label className="block text-edge/80 text-xs font-semibold uppercase tracking-wider mb-2">
+          Where are you in your career?
+        </label>
+        <div
+          className="grid grid-cols-1 sm:grid-cols-2 gap-2"
+          role="radiogroup"
+          aria-label="Experience level"
+        >
+          {EXPERIENCE_OPTIONS.map((opt) => (
+            <button
+              key={opt.value}
+              role="radio"
+              aria-checked={experience === opt.value}
+              onClick={() => setExperience(opt.value)}
+              className={`px-3 py-3 rounded-xl border text-left transition-all duration-150 flex items-center gap-3 ${
+                experience === opt.value
+                  ? "bg-signal/10 border-signal"
+                  : "bg-obsidian/40 border-edge/10 hover:border-edge/30"
+              }`}
+            >
+              <span className="text-xl">{opt.emoji}</span>
+              <div>
+                <div className={`text-xs font-bold ${experience === opt.value ? "text-clean" : "text-edge"}`}>
+                  {opt.label}
+                </div>
+                <div className="text-edge/50 text-xs">{opt.sub}</div>
+              </div>
+            </button>
+          ))}
+        </div>
+        {errors.experience && (
+          <p className="text-flag text-xs mt-1">{errors.experience}</p>
+        )}
+      </div>
+
+      {/* Practice areas */}
+      <div>
+        <label className="block text-edge/80 text-xs font-semibold uppercase tracking-wider mb-2">
+          What are you working on today?
+        </label>
+        <div className="grid grid-cols-2 gap-2">
+          {PRACTICE_OPTIONS.map((opt) => {
+            const checked = practiceAreas.includes(opt.value);
+            return (
+              <button
+                key={opt.value}
+                onClick={() => togglePractice(opt.value)}
+                className={`px-3 py-2.5 rounded-xl border text-sm font-medium transition-all duration-150 flex items-center gap-2 ${
+                  checked
+                    ? "bg-signal/10 border-signal text-clean"
+                    : "bg-obsidian/40 border-edge/10 text-edge hover:border-edge/30"
+                }`}
+              >
+                <span className={`w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 text-xs ${
+                  checked ? "bg-signal border-signal text-white" : "border-edge/30"
+                }`}>
+                  {checked && "✓"}
+                </span>
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-edge/50 text-xs mt-1">
+          Pick everything that applies — you can jump between tools.
+        </p>
+      </div>
+
+      {/* Challenge */}
+      <div>
+        <label className="block text-edge/80 text-xs font-semibold uppercase tracking-wider mb-2">
+          What&apos;s your biggest challenge right now?
+        </label>
+        <textarea
+          rows={3}
+          maxLength={280}
+          placeholder="e.g. I freeze up in technical rounds. I never know what to ask for in salary negotiations. My resume isn't getting callbacks."
+          value={challenge}
+          onChange={(e) => setChallenge(e.target.value)}
+          className="w-full bg-obsidian/60 border border-edge/20 text-clean placeholder-edge/40 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-signal/60 transition-colors resize-none"
+        />
+        <div className="flex justify-between mt-1">
+          <p className="text-edge/50 text-xs">
+            This is the most important field. Be honest — your AI coach reads this first.
+          </p>
+          <p className="text-edge/40 text-xs">{challenge.length}/280</p>
+        </div>
+      </div>
+
+      {/* CTAs */}
+      <div className="flex flex-col gap-2 pt-1">
+        <button
+          onClick={handleSubmit}
+          disabled={submitting}
+          className="w-full bg-signal hover:bg-depth text-white font-bold py-3.5 rounded-full transition-all flex items-center justify-center gap-2 disabled:opacity-60"
+        >
+          {submitting ? "Saving…" : "Let's Get to Work"} <ArrowRight size={16} />
+        </button>
+        <button
+          onClick={onSkip}
+          className="w-full text-edge/50 hover:text-edge text-xs py-2 transition-colors"
+        >
+          Skip for now
+        </button>
+      </div>
+    </div>
+  );
+}

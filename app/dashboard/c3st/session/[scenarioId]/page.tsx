@@ -1,0 +1,964 @@
+"use client";
+
+import { useState, useRef, useEffect } from "react";
+import { useSession } from "@/lib/auth-client";
+import { useParams } from "next/navigation";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Send,
+  RefreshCw,
+  CheckCircle,
+  Trophy,
+  TrendingUp,
+  Target,
+  Zap,
+  Mic,
+  Volume2,
+  VolumeX,
+  AlertCircle,
+} from "lucide-react";
+import { useMicInput } from "@/components/sessions/useMicInput";
+
+// =====================================================================
+// STATIC SCENARIO DATA (briefings + colors)
+// =====================================================================
+const scenarioData: Record<string, { title: string; briefing: string; color: string }> = {
+  negotiation: {
+    title: "Offer Negotiation",
+    color: "#1A6EFF",
+    briefing:
+      "You received an offer for the Software Engineer role at Apex Technologies. The base salary is $95,000 — $15,000 below your target of $110,000. The recruiter, Sarah Chen, is available now for a call. You have data supporting your range. This is your shot.",
+  },
+  "manager-conflict": {
+    title: "Difficult Manager Conversation",
+    color: "#F59E0B",
+    briefing:
+      "Your manager, David Ortiz, has been publicly dismissing your contributions in team standups for 3 weeks. It's affecting your reputation and morale. You've requested a 1:1. The goal: address the pattern directly, understand what's behind it, and establish a path forward — without burning the relationship.",
+  },
+  "college-interview": {
+    title: "College Admissions Interview",
+    color: "#22C55E",
+    briefing:
+      "You're in a 30-minute alumni interview for admission to your first-choice university. Your interviewer, Dr. Patricia Walsh (Class of 2003), will ask about your academic interests, extracurriculars, and why this school. Your application was strong — this interview seals it.",
+  },
+  "hostile-pitch": {
+    title: "Hostile Investor Q&A",
+    color: "#EF4444",
+    briefing:
+      "You just finished your 5-minute pitch for your SaaS startup to a panel at Apex Ventures. You're asking for $2M seed. The three investors in the room are known for hard, fast questioning. They didn't look impressed during your pitch. Now it's Q&A time.",
+  },
+  "crisis-comm": {
+    title: "Team Crisis Communication",
+    color: "#C8C8C8",
+    briefing:
+      "Your team's last deploy introduced a critical bug that took down your company's largest client for 90 minutes. Revenue impact: $80K. It's 4:45 PM on a Friday. The team is shaken, leadership is asking for answers, and the client is demanding a post-mortem. You need to address your team first.",
+  },
+};
+
+// =====================================================================
+// TYPES
+// =====================================================================
+interface ConversationTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
+interface TurnScore {
+  composure: number;
+  communication: number;
+  decisionQuality: number;
+  feedback: string;
+}
+
+interface Debrief {
+  overallScore: number;
+  grade: string;
+  headline: string;
+  strengths: string[];
+  improvements: string[];
+  keyMoment: string;
+  outcome: string;
+}
+
+type Phase = "briefing" | "simulation" | "complete";
+
+// =====================================================================
+// SCORE BADGE
+// =====================================================================
+function ScoreBadge({ label, score, color }: { label: string; score: number; color: string }) {
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <div
+        className="text-xs font-black"
+        style={{ color }}
+      >
+        {score}/10
+      </div>
+      <div className="text-edge/50 text-xs">{label}</div>
+    </div>
+  );
+}
+
+// =====================================================================
+// GRADE COLOR
+// =====================================================================
+function gradeColor(grade: string): string {
+  switch (grade) {
+    case "S": return "#A855F7";
+    case "A": return "#22C55E";
+    case "B": return "#1A6EFF";
+    case "C": return "#F59E0B";
+    default: return "#EF4444";
+  }
+}
+
+// =====================================================================
+// MAIN PAGE
+// =====================================================================
+// ───────────────────────────────────────────────────────────────────
+// GuestGate
+// ───────────────────────────────────────────────────────────────────
+function GuestGate({ featureName }: { featureName: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center min-h-[60vh] px-4 text-center">
+      <div className="max-w-md">
+        <div className="w-16 h-16 rounded-2xl bg-signal/10 flex items-center justify-center mx-auto mb-6">
+          <span className="text-3xl">⚡</span>
+        </div>
+        <h2 className="text-2xl font-black text-clean mb-3">Sign in to use {featureName}</h2>
+        <p className="text-edge text-sm mb-6">Create a free account to access all Presenz features and track your progress.</p>
+        <a href="/sign-in" className="inline-flex items-center gap-2 bg-signal hover:bg-depth text-white font-bold px-6 py-3 rounded-full transition-all">
+          Sign In / Sign Up
+        </a>
+        <div className="mt-4">
+          <a href="/dashboard" className="text-edge/60 text-sm hover:text-edge transition-colors">← Back to Dashboard</a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function C3STSessionPage() {
+  const { data: _baSession, isPending: _baPending } = useSession();
+  const userId = _baSession?.user?.id;
+  const isLoaded = !_baPending;
+  const params = useParams();
+  const scenarioId = params.scenarioId as string;
+  const scenario = scenarioData[scenarioId];
+
+  if (isLoaded && !userId) {
+    return <GuestGate featureName="Learning" />;
+  }
+
+  const [intakeContext, setIntakeContext] = useState<Record<string, unknown> | null>(null);
+
+  useEffect(() => {
+    const raw = localStorage.getItem("presenz_intake_c3st");
+    if (raw) {
+      try { setIntakeContext(JSON.parse(raw)); } catch {}
+    }
+  }, []);
+
+  const [phase, setPhase] = useState<Phase>("briefing");
+  const [loading, setLoading] = useState(false);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [characterName, setCharacterName] = useState("");
+  const [characterRole, setCharacterRole] = useState("");
+  const [maxTurns, setMaxTurns] = useState(6);
+  const [turnNumber, setTurnNumber] = useState(0);
+
+  const [conversation, setConversation] = useState<ConversationTurn[]>([]);
+  const [turnScores, setTurnScores] = useState<TurnScore[]>([]);
+  const [userInput, setUserInput] = useState("");
+  const [debrief, setDebrief] = useState<Debrief | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // ── TTS state ────────────────────────────────────────────────────────────
+  const [isMuted, setIsMuted] = useState(false);
+  const [resonanceAvailable, setResonanceAvailable] = useState<boolean | null>(null);
+  const [aiSpeaking, setAiSpeaking] = useState(false);
+
+  // ── Resonance™ Wave 2 — character voice mapping by scenario ────────────
+  const SCENARIO_VOICE_MAP: Record<string, string> = {
+    'negotiation': 'charlotte',
+    'manager-conflict': 'declan',
+    'college-interview': 'charlotte',
+    'hostile-pitch': 'echo',
+    'crisis-comm': 'ravi',
+  };
+
+  // ── Audio queue ref — track current Audio object to cancel before new play ──
+  const currentAudioRef = useRef<HTMLAudioElement | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+
+  const stopCurrentAudio = () => {
+    if (currentAudioRef.current) {
+      currentAudioRef.current.pause();
+      currentAudioRef.current = null;
+    }
+    // Also cancel any browser fallback synthesis
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  };
+
+  // ── Resonance health preflight ────────────────────────────────────────────
+  const checkResonance = async (): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/resonance/characters');
+      const isAvailable = res.ok;
+      setResonanceAvailable(isAvailable);
+      return isAvailable;
+    } catch {
+      setResonanceAvailable(false);
+      return false;
+    }
+  };
+
+  // ── speakWithResonance — HTTP call to VoiceEngine via Presenz proxy ──────
+  const speakWithResonance = async (text: string, voiceId: string) => {
+    if (isMuted) return;
+    // Cancel any currently playing audio before starting new
+    stopCurrentAudio();
+    setAiSpeaking(true);
+    try {
+      const res = await fetch('/api/resonance/speak', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, voice_id: voiceId, speed: 1.0 }),
+      });
+      if (!res.ok) throw new Error(`TTS failed: ${res.status}`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      audio.onended = () => {
+        URL.revokeObjectURL(url);
+        if (currentAudioRef.current === audio) currentAudioRef.current = null;
+        setAiSpeaking(false);
+      };
+      currentAudioRef.current = audio;
+      await audio.play();
+    } catch {
+      // Fallback to browser speech synthesis on Resonance error
+      setAiSpeaking(false);
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        const utterance = new SpeechSynthesisUtterance(text);
+        window.speechSynthesis.speak(utterance);
+      }
+    }
+  };
+
+  // Keep stopCurrentAudio accessible as a stable ref for mic coordination
+  const stopCurrentAudioRef = useRef(stopCurrentAudio);
+  useEffect(() => { stopCurrentAudioRef.current = stopCurrentAudio; });
+
+  // Clean up audio on unmount
+  useEffect(() => {
+    return () => { stopCurrentAudio(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ── Voice input ──────────────────────────────────────────────────────────
+  const mic = useMicInput({
+    onTranscriptChange: (text) => setUserInput(text),
+  });
+
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [conversation, loading]);
+
+  if (!scenario) {
+    return (
+      <div className="max-w-2xl mx-auto px-4 py-12 text-center">
+        <p className="text-clean">Scenario not found.</p>
+        <Link href="/dashboard/c3st" className="text-signal text-sm mt-4 inline-block">
+          ← Back to Scenarios
+        </Link>
+      </div>
+    );
+  }
+
+  // ------------------------------------------------------------------
+  // START SIMULATION
+  // ------------------------------------------------------------------
+  const startSimulation = async () => {
+    setLoading(true);
+    setError(null);
+    // Resonance™ health preflight — non-blocking (fallback handles failure gracefully)
+    checkResonance().catch(() => {/* silent — fallback will handle it */});
+    // S3-2: Resume AudioContext on user gesture (iOS Safari requirement)
+    try {
+      const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+      audioContextRef.current = audioContext;
+      if (audioContext.state === 'suspended') {
+        await audioContext.resume();
+      }
+    } catch {
+      // AudioContext not available or already initialized
+    }
+    try {
+      const res = await fetch("/api/c3st/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "start",
+          scenarioId,
+          conversationHistory: [],
+          intakeContext: intakeContext ?? undefined,
+        }),
+      });
+
+      if (!res.ok) throw new Error("Failed to start session");
+
+      const data = await res.json();
+      setSessionId(data.sessionId ?? null);
+      setCharacterName(data.characterName);
+      setCharacterRole(data.characterRole);
+      setMaxTurns(data.maxTurns ?? 6);
+
+      setConversation([{ role: "assistant", content: data.openingLine }]);
+      // Speak the opening line with Resonance™ — use scenario voice map
+      const voiceId = SCENARIO_VOICE_MAP[scenarioId] ?? 'declan';
+      speakWithResonance(data.openingLine, voiceId);
+      setPhase("simulation");
+    } catch {
+      setError("Failed to start simulation. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ------------------------------------------------------------------
+  // SUBMIT USER RESPONSE
+  // ------------------------------------------------------------------
+  const handleSubmit = async () => {
+    if (!userInput.trim() || loading) return;
+
+    // Stop mic if recording before submitting
+    if (mic.isRecording) mic.stopListening();
+
+    const newMessage = userInput.trim();
+    setUserInput("");
+    mic.clearTranscript();
+    setLoading(true);
+    setError(null);
+
+    const updatedConversation: ConversationTurn[] = [
+      ...conversation,
+      { role: "user", content: newMessage },
+    ];
+    setConversation(updatedConversation);
+
+    try {
+      const res = await fetch("/api/c3st/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "respond",
+          scenarioId,
+          userMessage: newMessage,
+          conversationHistory: conversation,
+          sessionId,
+          intakeContext: intakeContext ?? undefined,
+        }),
+      });
+
+      if (!res.ok) throw new Error("Failed to get response");
+
+      const data = await res.json();
+
+      setConversation([
+        ...updatedConversation,
+        { role: "assistant", content: data.characterResponse },
+      ]);
+
+      // Speak AI character response aloud with Resonance™
+      const voiceId = SCENARIO_VOICE_MAP[scenarioId] ?? 'declan';
+      speakWithResonance(data.characterResponse, voiceId);
+
+      setTurnScores((prev) => [...prev, data.turnScore]);
+      setTurnNumber(data.turnNumber);
+
+      // Autosave: fire-and-forget update to DB
+      const updatedConversationWithAI: ConversationTurn[] = [
+        ...updatedConversation,
+        { role: "assistant", content: data.characterResponse },
+      ];
+      fetch("/api/c3st/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "autosave",
+          sessionId,
+          conversationHistory: updatedConversationWithAI,
+          turnCount: updatedConversationWithAI.length,
+          topicOrScenario: scenarioId,
+        }),
+      }).catch((err) => console.warn("Autosave failed:", err));
+
+      if (data.isComplete) {
+        setDebrief(data.debrief);
+        setPhase("complete");
+      }
+    } catch {
+      setError("Something went wrong. Try again.");
+      // Remove the user message we optimistically added
+      setConversation(conversation);
+    } finally {
+      setLoading(false);
+      inputRef.current?.focus();
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      handleSubmit();
+    }
+  };
+
+  const resetSimulation = () => {
+    if (mic.isRecording) mic.stopListening();
+    mic.clearTranscript();
+    // Stop Resonance™ audio and any browser fallback
+    stopCurrentAudio();
+    // Mark session as abandoned if we had one
+    if (sessionId) {
+      fetch("/api/c3st/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "abandon",
+          sessionId,
+        }),
+      }).catch((err) => console.warn("Abandon failed:", err));
+    }
+    setPhase("briefing");
+    setConversation([]);
+    setTurnScores([]);
+    setDebrief(null);
+    setSessionId(null);
+    setUserInput("");
+    setError(null);
+    setTurnNumber(0);
+  };
+
+  // Average scores across all turns
+  const avgScore = (key: keyof TurnScore) => {
+    if (turnScores.length === 0) return 0;
+    const nums = turnScores.map((s) => s[key] as number);
+    return Math.round(nums.reduce((a, b) => a + b, 0) / nums.length);
+  };
+
+  // ====================================================================
+  // PHASE: BRIEFING — Check for resume session
+  // ====================================================================
+  if (phase === "briefing") {
+    // Check if there's an active session to resume
+    useEffect(() => {
+      const checkResumeSession = async () => {
+        try {
+          const res = await fetch("/api/c3st/session", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "check" }),
+          });
+          if (!res.ok) return;
+          const data = await res.json();
+          if (data.hasActiveSession && data.session?.topicOrScenario === scenarioId) {
+            // Found matching active session
+            const confirmResume = window.confirm(
+              `Resume your ${data.session.topicOrScenario} session? (${data.session.turnCount} turns completed)`
+            );
+            if (confirmResume) {
+              // Fetch full session and restore state
+              const sessionRes = await fetch(`/api/sessions/${data.session.id}`);
+              if (sessionRes.ok) {
+                const sessionData = await sessionRes.json();
+                setSessionId(data.session.id);
+                setConversation(sessionData.conversationHistory || []);
+                setTurnNumber(Math.floor((sessionData.conversationHistory?.length || 0) / 2) + 1);
+                setPhase("simulation");
+              }
+            }
+          }
+        } catch (err) {
+          console.warn("Resume check failed:", err);
+        }
+      };
+      checkResumeSession();
+    }, [scenarioId]);
+
+    return (
+      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12">
+        <Link
+          href="/dashboard/c3st"
+          className="inline-flex items-center gap-2 text-edge text-sm hover:text-clean transition-colors mb-8"
+        >
+          <ArrowLeft size={14} /> Back to Learning
+        </Link>
+
+        <div className="mb-6">
+          <span
+            className="text-xs font-black uppercase tracking-widest block mb-2"
+            style={{ color: scenario.color }}
+          >
+            Learning · Briefing
+          </span>
+          <h1 className="text-3xl font-black text-clean mb-2">{scenario.title}</h1>
+        </div>
+
+        {/* Briefing card */}
+        <div
+          className="p-6 rounded-2xl border mb-6"
+          style={{
+            backgroundColor: `${scenario.color}08`,
+            borderColor: `${scenario.color}20`,
+          }}
+        >
+          <h2 className="text-clean font-bold text-sm uppercase tracking-wider mb-3">
+            Situation Briefing
+          </h2>
+          <p className="text-clean text-sm leading-relaxed">{scenario.briefing}</p>
+        </div>
+
+        {/* What you&apos;ll be evaluated on */}
+        <div className="p-5 rounded-xl bg-chamber/60 border border-edge/10 mb-6">
+          <h3 className="text-clean font-bold text-sm mb-3">
+            Before you enter the simulation:
+          </h3>
+          <div className="space-y-2">
+            {[
+              "Read the briefing carefully — you have all the context you need",
+              "There are multiple key decision points — your responses shape the outcome",
+              "Composure is scored alongside content — stay grounded under pressure",
+              "After the scenario, you'll receive a full performance debrief",
+            ].map((tip, i) => (
+              <div key={i} className="flex items-start gap-2 text-edge text-xs">
+                <span
+                  className="w-4 h-4 rounded-full flex-shrink-0 flex items-center justify-center text-xs font-bold mt-0.5"
+                  style={{
+                    backgroundColor: `${scenario.color}20`,
+                    color: scenario.color,
+                  }}
+                >
+                  {i + 1}
+                </span>
+                {tip}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Evaluation criteria */}
+        <div className="p-4 rounded-xl bg-obsidian/60 border border-edge/10 mb-6">
+          <h4 className="text-clean text-xs font-bold uppercase tracking-wider mb-3">
+            Evaluation Criteria
+          </h4>
+          <div className="grid grid-cols-3 gap-3">
+            {[
+              { label: "Composure", icon: "🧊", desc: "Stay calm under pressure" },
+              { label: "Communication", icon: "💎", desc: "Clear and specific" },
+              { label: "Decision Quality", icon: "🎯", desc: "Sound choices" },
+            ].map((item) => (
+              <div key={item.label} className="text-center p-2">
+                <span className="text-lg block mb-1">{item.icon}</span>
+                <span className="text-clean text-xs font-bold block">{item.label}</span>
+                <span className="text-edge/60 text-xs">{item.desc}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {error && (
+          <p className="text-alert text-sm mb-4">{error}</p>
+        )}
+
+        <button
+          onClick={startSimulation}
+          disabled={loading}
+          className="w-full py-4 rounded-full font-bold text-white transition-all flex items-center justify-center gap-2 disabled:opacity-60"
+          style={{ backgroundColor: scenario.color }}
+        >
+          {loading ? (
+            <>
+              <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+              Starting Simulation...
+            </>
+          ) : (
+            <>
+              <Zap size={16} /> Enter Simulation
+            </>
+          )}
+        </button>
+      </div>
+    );
+  }
+
+  // ====================================================================
+  // PHASE: COMPLETE — Final Debrief
+  // ====================================================================
+  if (phase === "complete" && debrief) {
+    const gc = gradeColor(debrief.grade);
+
+    return (
+      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12">
+        <div className="mb-6">
+          <span
+            className="text-xs font-black uppercase tracking-widest block mb-2"
+            style={{ color: scenario.color }}
+          >
+            Learning · Debrief
+          </span>
+          <h1 className="text-3xl font-black text-clean mb-2">Simulation Complete</h1>
+        </div>
+
+        {/* Grade card */}
+        <div
+          className="p-6 rounded-2xl border mb-5 text-center"
+          style={{ borderColor: `${gc}30`, backgroundColor: `${gc}08` }}
+        >
+          <div
+            className="text-6xl font-black mb-2"
+            style={{ color: gc }}
+          >
+            {debrief.grade}
+          </div>
+          <div className="text-clean font-bold text-lg mb-1">
+            {debrief.overallScore}/100
+          </div>
+          <p className="text-edge text-sm italic">{debrief.headline}</p>
+        </div>
+
+        {/* Average scores */}
+        <div className="p-4 rounded-xl bg-chamber/60 border border-edge/10 mb-5">
+          <h3 className="text-clean text-xs font-bold uppercase tracking-wider mb-4">
+            Performance Scores
+          </h3>
+          <div className="grid grid-cols-3 gap-4">
+            <ScoreBadge label="Composure" score={avgScore("composure")} color="#1A6EFF" />
+            <ScoreBadge label="Communication" score={avgScore("communication")} color="#22C55E" />
+            <ScoreBadge label="Decision Quality" score={avgScore("decisionQuality")} color="#F59E0B" />
+          </div>
+        </div>
+
+        {/* Outcome */}
+        <div className="p-4 rounded-xl bg-obsidian/60 border border-edge/10 mb-5">
+          <div className="flex items-center gap-2 mb-2">
+            <Trophy size={14} className="text-signal" />
+            <h3 className="text-clean text-xs font-bold uppercase tracking-wider">Outcome</h3>
+          </div>
+          <p className="text-edge text-sm leading-relaxed">{debrief.outcome}</p>
+        </div>
+
+        {/* Key moment */}
+        <div className="p-4 rounded-xl bg-chamber/40 border border-edge/10 mb-5">
+          <div className="flex items-center gap-2 mb-2">
+            <Target size={14} className="text-alert" />
+            <h3 className="text-clean text-xs font-bold uppercase tracking-wider">Key Moment</h3>
+          </div>
+          <p className="text-edge text-sm leading-relaxed">{debrief.keyMoment}</p>
+        </div>
+
+        {/* Strengths + improvements */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+          <div className="p-4 rounded-xl bg-cleared/5 border border-cleared/15">
+            <div className="flex items-center gap-2 mb-3">
+              <CheckCircle size={14} className="text-cleared" />
+              <h3 className="text-clean text-xs font-bold uppercase tracking-wider">Strengths</h3>
+            </div>
+            <ul className="space-y-1.5">
+              {debrief.strengths.map((s, i) => (
+                <li key={i} className="text-edge text-xs leading-relaxed flex items-start gap-2">
+                  <span className="text-cleared mt-0.5">·</span>{s}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="p-4 rounded-xl bg-alert/5 border border-alert/15">
+            <div className="flex items-center gap-2 mb-3">
+              <TrendingUp size={14} className="text-alert" />
+              <h3 className="text-clean text-xs font-bold uppercase tracking-wider">Improve</h3>
+            </div>
+            <ul className="space-y-1.5">
+              {debrief.improvements.map((s, i) => (
+                <li key={i} className="text-edge text-xs leading-relaxed flex items-start gap-2">
+                  <span className="text-alert mt-0.5">·</span>{s}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+
+        {/* Turn-by-turn scores */}
+        {turnScores.length > 0 && (
+          <div className="p-4 rounded-xl bg-chamber/40 border border-edge/10 mb-6">
+            <h3 className="text-clean text-xs font-bold uppercase tracking-wider mb-3">
+              Turn-by-Turn Feedback
+            </h3>
+            <div className="space-y-3">
+              {turnScores.map((score, i) => (
+                <div key={i} className="flex items-start gap-3">
+                  <span className="text-edge/40 text-xs font-bold w-6 flex-shrink-0 mt-0.5">T{i + 1}</span>
+                  <div className="flex-1">
+                    <p className="text-edge text-xs leading-relaxed mb-1">{score.feedback}</p>
+                    <div className="flex gap-3 text-xs">
+                      <span className="text-signal">🧊 {score.composure}/10</span>
+                      <span className="text-cleared">💎 {score.communication}/10</span>
+                      <span className="text-alert">🎯 {score.decisionQuality}/10</span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Actions */}
+        <div className="flex gap-3">
+          <button
+            onClick={resetSimulation}
+            className="flex-1 flex items-center justify-center gap-2 border border-edge/30 text-clean font-semibold py-3 rounded-full text-sm hover:border-edge/50 transition-all"
+          >
+            <RefreshCw size={14} /> Try Again
+          </button>
+          <Link
+            href="/dashboard/c3st"
+            className="flex-1 flex items-center justify-center gap-2 font-bold py-3 rounded-full text-sm text-white transition-all"
+            style={{ backgroundColor: scenario.color }}
+          >
+            Back to Scenarios
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  // ====================================================================
+  // PHASE: SIMULATION — Active conversation UI
+  // ====================================================================
+  const lastTurnScore = turnScores[turnScores.length - 1];
+
+  return (
+    <div className="max-w-2xl mx-auto px-4 sm:px-6 py-8">
+      {/* Header */}
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <span
+            className="text-xs font-black uppercase tracking-widest block mb-0.5"
+            style={{ color: scenario.color }}
+          >
+            Live Simulation
+          </span>
+          <h1 className="text-xl font-black text-clean">{scenario.title}</h1>
+          {characterName && (
+            <p className="text-edge text-xs mt-0.5">
+              <span className="font-semibold text-clean">{characterName}</span>{" "}
+              · {characterRole}
+            </p>
+          )}
+        </div>
+        {/* Mute toggle + Turn counter */}
+        <div className="flex items-center gap-3">
+          {/* TTS mute/unmute button */}
+          {'speechSynthesis' in (typeof window !== 'undefined' ? window : {}) || true ? (
+            <button
+              onClick={() => {
+                const next = !isMuted;
+                setIsMuted(next);
+                if (next) {
+                  // Muting: stop Resonance™ audio and any browser fallback
+                  stopCurrentAudioRef.current();
+                }
+              }}
+              className="w-8 h-8 rounded-full flex items-center justify-center border border-edge/20 hover:border-edge/50 text-edge hover:text-clean transition-all"
+              aria-label={isMuted ? "Unmute AI voice" : "Mute AI voice"}
+              title={isMuted ? "Unmute AI voice" : "Mute AI voice"}
+            >
+              {isMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+            </button>
+          ) : null}
+        <div className="text-right">
+          <div className="text-edge/60 text-xs mb-1">Turn</div>
+          <div className="text-clean font-black text-lg">
+            {turnNumber}/{maxTurns}
+          </div>
+          {/* Progress bar */}
+          <div className="w-16 h-1 bg-edge/10 rounded-full mt-1">
+            <div
+              className="h-full rounded-full transition-all duration-500"
+              style={{
+                width: `${(turnNumber / maxTurns) * 100}%`,
+                backgroundColor: scenario.color,
+              }}
+            />
+          </div>
+        </div>
+        </div>
+      </div>
+
+      {/* S3-1: Resonance unavailable banner */}
+      {resonanceAvailable === false && (
+        <div className="flex items-center gap-3 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 mb-4">
+          <AlertCircle size={16} className="text-amber-500 flex-shrink-0" />
+          <p className="text-amber-600 text-xs">Voice engine unavailable — using browser audio fallback</p>
+        </div>
+      )}
+
+      {/* Live score ticker (after first turn) */}
+      {lastTurnScore && (
+        <div className="flex gap-4 p-3 rounded-xl bg-chamber/40 border border-edge/10 mb-4">
+          <div className="flex-1">
+            <p className="text-edge text-xs leading-relaxed">{lastTurnScore.feedback}</p>
+          </div>
+          <div className="flex gap-3 flex-shrink-0">
+            <ScoreBadge label="Composure" score={lastTurnScore.composure} color="#1A6EFF" />
+            <ScoreBadge label="Comm" score={lastTurnScore.communication} color="#22C55E" />
+            <ScoreBadge label="Decision" score={lastTurnScore.decisionQuality} color="#F59E0B" />
+          </div>
+        </div>
+      )}
+
+      {/* Conversation thread */}
+      <div className="space-y-4 mb-4 min-h-64 max-h-[50vh] overflow-y-auto pr-1">
+        {conversation.map((turn, i) => (
+          <div
+            key={i}
+            className={`flex ${turn.role === "user" ? "justify-end" : "justify-start"}`}
+          >
+            <div
+              className={`max-w-[85%] px-4 py-3 rounded-2xl text-sm leading-relaxed ${
+                turn.role === "user"
+                  ? "text-white rounded-tr-sm"
+                  : "bg-chamber/80 border border-edge/10 text-clean rounded-tl-sm"
+              }`}
+              style={
+                turn.role === "user"
+                  ? { backgroundColor: scenario.color }
+                  : undefined
+              }
+            >
+              {turn.role === "assistant" && characterName && (
+                <span className="text-xs font-bold block mb-1 opacity-60">
+                  {characterName}
+                </span>
+              )}
+              {turn.content}
+            </div>
+          </div>
+        ))}
+
+        {(loading || aiSpeaking) && (
+          <div className="flex justify-start">
+            <div className="bg-chamber/80 border border-edge/10 rounded-2xl rounded-tl-sm px-4 py-3">
+              {aiSpeaking && !loading ? (
+                <div className="flex items-center gap-2">
+                  <div className="flex gap-1">
+                    <span className="w-2 h-2 bg-signal/60 rounded-full animate-bounce" style={{ animationDelay: "0ms" }} />
+                    <span className="w-2 h-2 bg-signal/60 rounded-full animate-bounce" style={{ animationDelay: "150ms" }} />
+                    <span className="w-2 h-2 bg-signal/60 rounded-full animate-bounce" style={{ animationDelay: "300ms" }} />
+                  </div>
+                  <span className="text-signal text-xs font-semibold italic">AI speaking…</span>
+                </div>
+              ) : (
+                <div className="flex gap-1">
+                  <span className="w-2 h-2 bg-edge/40 rounded-full animate-bounce" style={{ animationDelay: "0ms" }} />
+                  <span className="w-2 h-2 bg-edge/40 rounded-full animate-bounce" style={{ animationDelay: "150ms" }} />
+                  <span className="w-2 h-2 bg-edge/40 rounded-full animate-bounce" style={{ animationDelay: "300ms" }} />
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div ref={messagesEndRef} />
+      </div>
+
+      {/* Error */}
+      {error && (
+        <p className="text-alert text-xs mb-3">{error}</p>
+      )}
+
+      {/* Input */}
+      <div
+        className="flex gap-2 p-3 rounded-2xl border border-edge/20 bg-chamber/60 items-end"
+        style={{ borderColor: `${scenario.color}30` }}
+      >
+        {/* Mic button — only shown if Web Speech API is supported */}
+        {mic.isSupported && (
+          <button
+            type="button"
+            onClick={() => {
+              if (mic.isRecording) {
+                mic.stopListening();
+              } else {
+                // STT/TTS coordination: stop any playing Resonance™ audio before mic starts
+                stopCurrentAudioRef.current();
+                mic.startListening();
+              }
+            }}
+            disabled={loading}
+            className={`self-end w-9 h-9 rounded-full flex items-center justify-center transition-all flex-shrink-0 disabled:opacity-30 ${
+              mic.isRecording
+                ? "bg-red-500 animate-pulse shadow-[0_0_12px_rgba(239,68,68,0.5)]"
+                : "bg-chamber/80 border border-edge/20 hover:border-edge/40"
+            }`}
+            aria-label={mic.isRecording ? "Stop recording" : "Start voice input"}
+            title={mic.isRecording ? "Stop recording" : "Speak your response"}
+          >
+            <Mic size={14} className={mic.isRecording ? "text-white" : "text-edge"} />
+          </button>
+        )}
+
+        <textarea
+          ref={inputRef}
+          value={userInput}
+          onChange={(e) => setUserInput(e.target.value)}
+          onKeyDown={handleKeyDown}
+          placeholder={
+            mic.isRecording
+              ? "🎤 Listening… speak your response"
+              : mic.isSupported
+              ? "Your response… (tap 🎤 to speak, Enter to send)"
+              : "Your response… (Enter to send, Shift+Enter for new line)"
+          }
+          rows={2}
+          disabled={loading}
+          className="flex-1 bg-transparent text-clean text-sm placeholder:text-edge/40 resize-none outline-none disabled:opacity-50"
+        />
+
+        <button
+          onClick={handleSubmit}
+          disabled={loading || !userInput.trim()}
+          className="self-end w-9 h-9 rounded-full flex items-center justify-center transition-all disabled:opacity-30 flex-shrink-0"
+          style={{ backgroundColor: scenario.color }}
+        >
+          <Send size={14} className="text-white" />
+        </button>
+      </div>
+
+      {/* Recording indicator with live interim transcript */}
+      {mic.isRecording && (
+        <div className="flex items-center gap-2 mt-1 px-1">
+          <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse flex-shrink-0" />
+          <span className="text-red-400 text-xs">
+            Recording…
+            {mic.interimTranscript && (
+              <span className="text-edge/50 italic ml-1">{mic.interimTranscript}</span>
+            )}
+          </span>
+        </div>
+      )}
+
+      <p className="text-edge/40 text-xs text-center mt-2">
+        {mic.isSupported
+          ? "Tap 🎤 to speak · Enter to send · Shift+Enter for new line"
+          : "Press Enter to send · Shift+Enter for new line"}
+      </p>
+    </div>
+  );
+}

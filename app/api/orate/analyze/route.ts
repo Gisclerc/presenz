@@ -1,0 +1,477 @@
+import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
+import { headers } from "next/headers";
+import Anthropic from "@anthropic-ai/sdk";
+import { pool } from "@/lib/db";
+import { buildOrateContext, type OrateIntakeData } from "@/lib/intake-context";
+
+export const maxDuration = 60;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// POST /api/orate/analyze
+//
+// Accepts: { transcript, drillType, topic, duration, targetAudience }
+// Returns: full speech coaching analysis from Claude
+// Saves:   presenz_sessions + presenz_speech_metrics
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Strict fillers — flag from 1st occurrence (clear verbal tics)
+const STRICT_FILLERS = ["um", "uh", "like", "you know", "literally"];
+
+// Contextual words — only flag if they appear 3+ times (legitimate in normal speech)
+const CONTEXTUAL_FILLERS = [
+  "basically", "right", "so", "well", "actually",
+  "honestly", "I mean", "kind of", "sort of", "you see",
+];
+
+const CONTEXTUAL_THRESHOLD = 3;
+
+function countFillers(transcript: string): { total: number; breakdown: Record<string, number> } {
+  const lower = transcript.toLowerCase();
+  const breakdown: Record<string, number> = {};
+  let total = 0;
+
+  // Strict fillers: count from first occurrence
+  for (const filler of STRICT_FILLERS) {
+    const regex = new RegExp(`\\b${filler.replace(" ", "\\s+")}\\b`, "gi");
+    const matches = lower.match(regex);
+    const count = matches ? matches.length : 0;
+    if (count > 0) {
+      breakdown[filler] = count;
+      total += count;
+    }
+  }
+
+  // Contextual fillers: only flag if they appear >= CONTEXTUAL_THRESHOLD times
+  // Score proportionally to excess usage (count - threshold + 1), not from first instance
+  for (const filler of CONTEXTUAL_FILLERS) {
+    const regex = new RegExp(`\\b${filler.replace(" ", "\\s+")}\\b`, "gi");
+    const matches = lower.match(regex);
+    const count = matches ? matches.length : 0;
+    if (count >= CONTEXTUAL_THRESHOLD) {
+      const excessCount = count - CONTEXTUAL_THRESHOLD + 1; // score excess usage, not total
+      breakdown[filler] = count;       // show real count for transparency
+      total += excessCount;            // penalize only excess occurrences
+    }
+  }
+
+  return { total, breakdown };
+}
+
+function countWords(transcript: string): number {
+  return transcript
+    .trim()
+    .split(/\s+/)
+    .filter((w) => w.length > 0).length;
+}
+
+function calcWPM(wordCount: number, durationSeconds: number): number {
+  if (durationSeconds <= 0) return 0;
+  return Math.round((wordCount / durationSeconds) * 60);
+}
+
+function getPacingVerdict(wpm: number): "too_slow" | "ideal" | "too_fast" {
+  if (wpm < 110) return "too_slow";
+  if (wpm > 175) return "too_fast";
+  return "ideal";
+}
+
+export async function POST(req: NextRequest) {
+  // ─── Auth ──────────────────────────────────────────────────────────────────
+  const session = await auth.api.getSession({ headers: await headers() });
+  const userId = session?.user?.id;
+  if (!userId) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  // ─── Parse body ────────────────────────────────────────────────────────────
+  let body: {
+    transcript: string;
+    drillType: string;
+    topic: string;
+    duration: number | null; // seconds — null if user never started timer
+    targetAudience: string;
+    intakeContext?: OrateIntakeData;
+  };
+
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+
+  const { transcript, drillType, topic, duration, targetAudience, intakeContext } = body;
+
+  // Build intake context prefix for AI injection
+  const intakePrefix = intakeContext ? buildOrateContext(intakeContext) : "";
+
+  if (!transcript || transcript.trim().length < 20) {
+    return NextResponse.json(
+      { error: "Transcript too short — minimum 20 characters" },
+      { status: 400 }
+    );
+  }
+
+  // ─── Local calculations ────────────────────────────────────────────────────
+  // ─── Rate limiting (per-user, 30s cooldown) ─────────────────────────────────
+  try {
+    const rlResult = await pool.query(
+      `SELECT completed_at FROM presenz_sessions
+       WHERE clerk_user_id = $1 AND module = 'orate'
+       ORDER BY completed_at DESC LIMIT 1`,
+      [userId]
+    );
+    const recentSession = rlResult.rows[0];
+    if (recentSession?.completed_at) {
+      const lastMs = new Date(recentSession.completed_at).getTime();
+      if (Date.now() - lastMs < 30_000) {
+        return NextResponse.json(
+          { error: "You've analyzed several sessions recently. Please wait a few minutes before trying again." },
+          { status: 429 }
+        );
+      }
+    }
+  } catch (rlErr) {
+    console.warn("[orate/analyze] Rate limit check failed:", rlErr);
+  }
+
+  const wordCount = countWords(transcript);
+  // Handle null duration (user typed text without recording)
+  const wpm = duration && duration > 0 ? calcWPM(wordCount, duration) : 0;
+  const pacingVerdict = wpm > 0 ? getPacingVerdict(wpm) : "ideal";
+  const fillerData = countFillers(transcript);
+
+  // ─── Claude analysis ───────────────────────────────────────────────────────
+  const anthropic = new Anthropic({
+    apiKey: process.env.ANTHROPIC_API_KEY!,
+  });
+
+  const systemPrompt = `${intakePrefix}You are an expert public speaking coach with 20+ years of experience coaching executives, TEDx speakers, and professionals. Analyze speech transcripts and provide detailed, actionable feedback. Be encouraging but honest. Focus on what will make the biggest difference to this speaker's confidence and impact. Always return valid JSON matching the exact schema requested.`;
+
+  const userPrompt = `Analyze this speech transcript and provide coaching feedback.
+
+CONTEXT:
+- Drill type: ${drillType}
+- Topic: ${topic}
+- Target audience: ${targetAudience}
+- Duration: ${duration} seconds
+- Word count: ${wordCount}
+- Words per minute: ${wpm} (ideal range: 130-160 WPM)
+- Pacing verdict: ${pacingVerdict}
+- Filler words detected: ${JSON.stringify(fillerData.breakdown)}
+- Total fillers: ${fillerData.total}
+
+TRANSCRIPT:
+"""
+${transcript}
+"""
+
+Return ONLY a JSON object with exactly this schema:
+{
+  "clarityScore": <number 0-100>,
+  "structureScore": <number 0-100>,
+  "presenceScore": <number 0-100>,
+  "overallScore": <number 0-100>,
+  "recommendations": [
+    "<specific coaching recommendation 1>",
+    "<specific coaching recommendation 2>",
+    "<specific coaching recommendation 3>"
+  ],
+  "whatWentWell": "<2 sentences about what the speaker did well>",
+  "structureAnalysis": "<1-2 sentences analyzing opening/body/close>",
+  "pacingNote": "<1 sentence coaching note on their pacing>",
+  "fillerNote": "<1 sentence on filler words — skip if zero fillers>"
+}
+
+Scoring guidelines:
+- clarityScore: How easy to follow? Clear sentences? Logical flow?
+- structureScore: Does it have a clear opening, body, and close? Is it organized?
+- presenceScore: Confidence, authority, engagement. Would audience trust this speaker?
+- overallScore: Weighted average, but also gut-check — how effective was this speech?
+
+For context: ${drillType === "Investor Pitch" ? "This is a pitch context — structure and presence matter most." : drillType === "Conference Talk" ? "This is a conference talk — clarity and engagement are paramount." : drillType === "Interview Answer" ? "This is an interview answer — STAR structure and specificity matter." : "Focus on overall effectiveness for the target audience."}`;
+
+  let claudeAnalysis: {
+    clarityScore: number;
+    structureScore: number;
+    presenceScore: number;
+    overallScore: number;
+    recommendations: string[];
+    whatWentWell: string;
+    structureAnalysis: string;
+    pacingNote: string;
+    fillerNote?: string;
+  };
+
+  try {
+    // AbortController with 20s timeout — prevents Vercel timeout on slow Claude responses
+    const claudeController = new AbortController();
+    const claudeTimeout = setTimeout(() => claudeController.abort(), 20000);
+
+    let message;
+    try {
+      message = await anthropic.messages.create({
+      model: process.env.CLAUDE_MODEL || "claude-sonnet-4-6",
+      max_tokens: 1024,
+      messages: [
+        {
+          role: "user",
+          content: userPrompt,
+        },
+      ],
+      system: systemPrompt,
+      // @ts-expect-error — Anthropic SDK passes signal through fetch options
+      signal: claudeController.signal,
+      });
+    } finally {
+      clearTimeout(claudeTimeout);
+    }
+
+    const rawContent = message.content[0];
+    if (rawContent.type !== "text") {
+      throw new Error("Unexpected response type from Claude");
+    }
+
+    // Parse JSON — strip any markdown fencing
+    const jsonText = rawContent.text
+      .replace(/^```json\s*/i, "")
+      .replace(/^```\s*/i, "")
+      .replace(/\s*```$/i, "")
+      .trim();
+
+    claudeAnalysis = JSON.parse(jsonText);
+  } catch (err) {
+    console.error("[orate/analyze] Claude analysis failed:", err);
+    // Fallback scoring if Claude fails
+    claudeAnalysis = {
+      clarityScore: 70,
+      structureScore: 65,
+      presenceScore: 70,
+      overallScore: 68,
+      recommendations: [
+        "Reduce filler words — aim for under 3 per minute",
+        "Add a clear opening statement to anchor your speech",
+        "Practice your close — end with a strong call to action or summary",
+      ],
+      whatWentWell: "You completed the drill and engaged with the material. That takes courage.",
+      structureAnalysis: "Analysis temporarily unavailable — please retry.",
+      pacingNote: wpm < 110 ? "Your pace is on the slower side — try to increase energy." : wpm > 175 ? "You spoke quite fast — slow down and let points land." : "Your pace is in a good range.",
+    };
+  }
+
+  // ─── Save to Database ──────────────────────────────────────────────────────
+  let sessionId: string | null = null;
+
+  try {
+    const subscores = {
+      clarity: claudeAnalysis.clarityScore,
+      structure: claudeAnalysis.structureScore,
+      presence: claudeAnalysis.presenceScore,
+      pacing: (() => {
+        if (wpm === 0) return 100; // No timing data — skip pacing score
+        if (pacingVerdict === "ideal") return 100;
+        // SIP formula: max(40, 100 - round(deviation / 2))
+        if (pacingVerdict === "too_fast") return Math.max(40, 100 - Math.round((wpm - 175) / 2));
+        return Math.max(40, 100 - Math.round((110 - wpm) / 2));
+      })(),
+      filler_rate: Math.max(0, 100 - fillerData.total * 5),
+    };
+
+    const aiFeedback = {
+      ...claudeAnalysis,
+      fillerData: fillerData.breakdown,
+      fillerTotal: fillerData.total,
+      wpm,
+      pacingVerdict,
+      wordCount,
+    };
+
+    // Insert session record
+    const sessionResult = await pool.query(
+      `INSERT INTO presenz_sessions
+       (clerk_user_id, module, session_type, status, overall_score, subscores, ai_feedback,
+        transcript_text, duration_seconds, completed_at, metadata)
+       VALUES ($1, 'orate', 'speech_coaching', 'completed', $2, $3, $4, $5, $6, now(), $7)
+       RETURNING id`,
+      [
+        userId,
+        claudeAnalysis.overallScore,
+        JSON.stringify(subscores),
+        JSON.stringify(aiFeedback),
+        transcript,
+        duration,
+        JSON.stringify({ drill_type: drillType, topic, target_audience: targetAudience }),
+      ]
+    );
+
+    sessionId = sessionResult.rows[0]?.id ?? null;
+
+    if (sessionId) {
+      // Insert speech metrics
+      try {
+        await pool.query(
+          `INSERT INTO presenz_speech_metrics
+           (session_id, filler_count, filler_rate_per_min, filler_breakdown,
+            total_words, total_duration_ms, wpm_overall, pacing_verdict, clarity_score)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          [
+            sessionId,
+            fillerData.total,
+            duration && duration > 0 ? Math.round((fillerData.total / duration) * 60 * 10) / 10 : 0,
+            JSON.stringify(fillerData.breakdown),
+            wordCount,
+            duration ? duration * 1000 : null,
+            wpm,
+            pacingVerdict,
+            claudeAnalysis.clarityScore,
+          ]
+        );
+      } catch (metricsErr) {
+        console.error("[orate/analyze] Metrics insert error:", metricsErr);
+      }
+
+      // ─── Upsert public_speaking_progress (aggregate tracking) ─────────────
+      try {
+        // Fetch existing progress for rolling avg calculation
+        const existingRes = await pool.query(
+          `SELECT * FROM public_speaking_progress WHERE user_id = $1`,
+          [userId]
+        ).catch(() => ({ rows: [] }));
+        const existing = existingRes.rows[0] ?? null;
+
+        const n = (existing?.total_sessions ?? 0) + 1;
+        const prevAvg = (field: string, curr: number) => {
+          const prev = (existing as Record<string, number> | null)?.[field] ?? 0;
+          return ((prev * (n - 1)) + curr) / n;
+        };
+
+        const newOverallAvg = prevAvg("avg_overall_score", claudeAnalysis.overallScore);
+        const newClarityAvg = prevAvg("avg_clarity_score", claudeAnalysis.clarityScore);
+        const newStructureAvg = prevAvg("avg_structure_score", claudeAnalysis.structureScore);
+        const newPresenceAvg = prevAvg("avg_presence_score", claudeAnalysis.presenceScore);
+        const pacingScore = subscores.pacing;
+        const newPacingAvg = prevAvg("avg_pacing_score", pacingScore);
+        const newFillerAvg = prevAvg("avg_filler_count", fillerData.total);
+        const newWpmAvg = wpm > 0 ? prevAvg("avg_wpm", wpm) : (existing?.avg_wpm ?? 0);
+        const newBestScore = Math.max(existing?.best_overall_score ?? 0, claudeAnalysis.overallScore);
+
+        // Best scores by drill
+        const existingBestByDrill = (existing?.best_scores_by_drill as Record<string, number>) ?? {};
+        if (drillType) {
+          existingBestByDrill[drillType] = Math.max(existingBestByDrill[drillType] ?? 0, claudeAnalysis.overallScore);
+        }
+
+        // Total practice time
+        const addedSeconds = duration ?? 0;
+        const newTotalSeconds = (existing?.total_practice_seconds ?? 0) + addedSeconds;
+
+        // Streak calculation
+        const today = new Date().toISOString().split("T")[0];
+        const lastDate = existing?.last_session_date;
+        let newStreak = 1;
+        if (lastDate) {
+          const diff = Math.floor((new Date(today).getTime() - new Date(lastDate).getTime()) / 86400000);
+          if (diff === 0) newStreak = existing?.current_streak_days ?? 1; // same day
+          else if (diff === 1) newStreak = (existing?.current_streak_days ?? 0) + 1; // consecutive
+          // else streak broken — reset to 1
+        }
+        const newLongestStreak = Math.max(existing?.longest_streak_days ?? 0, newStreak);
+
+        // Filler trend (compare first 3 vs last 3 sessions)
+        const newFillerBaseline = n <= 3
+          ? ((existing?.filler_baseline ?? 0) * (n - 1) + fillerData.total) / n
+          : (existing?.filler_baseline ?? newFillerAvg);
+        const newFillerCurrentAvg = n >= 3
+          ? prevAvg("filler_current_avg", fillerData.total)
+          : null;
+        let fillerTrend = "stable";
+        if (newFillerCurrentAvg !== null && newFillerBaseline > 0) {
+          const diff = newFillerBaseline - newFillerCurrentAvg;
+          if (diff > 0.5) fillerTrend = "improving";
+          else if (diff < -0.5) fillerTrend = "worsening";
+        }
+
+        // Score trend (compare recent vs previous 3-session window)
+        let scoreTrend = "stable";
+        if (n >= 6) {
+          const recentScoreAvg = newOverallAvg; // simplified
+          const prevScore = existing?.avg_overall_score ?? newOverallAvg;
+          if (newOverallAvg - prevScore > 2) scoreTrend = "improving";
+          else if (newOverallAvg - prevScore < -2) scoreTrend = "declining";
+        }
+
+        await pool.query(
+          `INSERT INTO public_speaking_progress (
+            user_id, total_sessions, total_practice_seconds,
+            avg_overall_score, avg_clarity_score, avg_structure_score,
+            avg_presence_score, avg_pacing_score, avg_filler_count, avg_wpm,
+            best_overall_score, best_scores_by_drill, most_practiced_drill,
+            current_streak_days, longest_streak_days, last_session_date,
+            filler_baseline, filler_current_avg, filler_trend, score_trend, updated_at
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,now())
+          ON CONFLICT (user_id) DO UPDATE SET
+            total_sessions = EXCLUDED.total_sessions,
+            total_practice_seconds = EXCLUDED.total_practice_seconds,
+            avg_overall_score = EXCLUDED.avg_overall_score,
+            avg_clarity_score = EXCLUDED.avg_clarity_score,
+            avg_structure_score = EXCLUDED.avg_structure_score,
+            avg_presence_score = EXCLUDED.avg_presence_score,
+            avg_pacing_score = EXCLUDED.avg_pacing_score,
+            avg_filler_count = EXCLUDED.avg_filler_count,
+            avg_wpm = EXCLUDED.avg_wpm,
+            best_overall_score = EXCLUDED.best_overall_score,
+            best_scores_by_drill = EXCLUDED.best_scores_by_drill,
+            most_practiced_drill = EXCLUDED.most_practiced_drill,
+            current_streak_days = EXCLUDED.current_streak_days,
+            longest_streak_days = EXCLUDED.longest_streak_days,
+            last_session_date = EXCLUDED.last_session_date,
+            filler_baseline = EXCLUDED.filler_baseline,
+            filler_current_avg = EXCLUDED.filler_current_avg,
+            filler_trend = EXCLUDED.filler_trend,
+            score_trend = EXCLUDED.score_trend,
+            updated_at = now()`,
+          [
+            userId, n, newTotalSeconds,
+            Math.round(newOverallAvg*10)/10, Math.round(newClarityAvg*10)/10,
+            Math.round(newStructureAvg*10)/10, Math.round(newPresenceAvg*10)/10,
+            Math.round(newPacingAvg*10)/10, Math.round(newFillerAvg*10)/10,
+            Math.round(newWpmAvg*10)/10, newBestScore,
+            JSON.stringify(existingBestByDrill), drillType ?? existing?.most_practiced_drill,
+            newStreak, newLongestStreak, today,
+            Math.round(newFillerBaseline*10)/10,
+            newFillerCurrentAvg !== null ? Math.round(newFillerCurrentAvg*10)/10 : null,
+            fillerTrend, scoreTrend
+          ]
+        ).catch((progressErr: unknown) => {
+          console.warn("[orate/analyze] Progress upsert failed:", progressErr);
+        });
+      } catch (progressErr) {
+        console.warn("[orate/analyze] Progress upsert failed:", progressErr);
+      }
+    }
+  } catch (dbErr) {
+    console.error("[orate/analyze] DB error:", dbErr);
+  }
+
+  // ─── Return result ─────────────────────────────────────────────────────────
+  return NextResponse.json({
+    sessionId,
+    // Raw metrics
+    wordCount,
+    wpm,
+    pacingVerdict,
+    fillerCount: fillerData.total,
+    fillerBreakdown: fillerData.breakdown,
+    // Claude scores
+    clarityScore: claudeAnalysis.clarityScore,
+    structureScore: claudeAnalysis.structureScore,
+    presenceScore: claudeAnalysis.presenceScore,
+    overallScore: claudeAnalysis.overallScore,
+    // Claude coaching
+    recommendations: claudeAnalysis.recommendations,
+    whatWentWell: claudeAnalysis.whatWentWell,
+    structureAnalysis: claudeAnalysis.structureAnalysis,
+    pacingNote: claudeAnalysis.pacingNote,
+    fillerNote: claudeAnalysis.fillerNote,
+  });
+}

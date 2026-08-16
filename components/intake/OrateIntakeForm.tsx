@@ -1,0 +1,241 @@
+"use client";
+
+// ─────────────────────────────────────────────────────────────────────────────
+// components/intake/OrateIntakeForm.tsx — Orate Module Intake
+// Sprint: Intake Forms — 2026-08-02
+// ─────────────────────────────────────────────────────────────────────────────
+
+import { useState } from "react";
+import { ArrowRight } from "lucide-react";
+import type { OrateFormData } from "@/hooks/useModuleIntake";
+
+// ─── Data ─────────────────────────────────────────────────────────────────────
+
+const SPEAKING_CONTEXTS = [
+  { value: "presentation",   emoji: "🏢", label: "Presentation / Deck walkthrough" },
+  { value: "media_interview",emoji: "📺", label: "Media Interview (TV, podcast, press)" },
+  { value: "conference",     emoji: "🎤", label: "Conference Talk or Keynote" },
+  { value: "pitch",          emoji: "💸", label: "Pitch (investors, clients, leadership)" },
+  { value: "everyday",       emoji: "💬", label: "Everyday Communication (meetings, 1:1s)" },
+];
+
+const AUDIENCE_TYPES = [
+  { value: "executives",    emoji: "👔", label: "Executives / Leadership" },
+  { value: "peers",         emoji: "🤝", label: "Peers / Colleagues" },
+  { value: "general_public",emoji: "👥", label: "General Public / Broad audiences" },
+  { value: "academic",      emoji: "🎓", label: "Academic / Technical experts" },
+  { value: "clients",       emoji: "💼", label: "Clients / Customers" },
+];
+
+const WEAKNESS_OPTIONS = [
+  { value: "fillers",   emoji: "🗣", label: "Filler words (um, uh, like, you know)" },
+  { value: "pacing",    emoji: "⏱", label: "Pacing — too fast or too slow" },
+  { value: "nerves",    emoji: "😰", label: "Nerves / anxiety" },
+  { value: "clarity",   emoji: "💎", label: "Clarity — people don't always follow my logic" },
+  { value: "structure", emoji: "📐", label: "Structure — I ramble or lose the thread" },
+  { value: "presence",  emoji: "🔇", label: "Weak presence / low energy" },
+];
+
+// ─── Component ────────────────────────────────────────────────────────────────
+
+interface Props {
+  prefillData?: Record<string, unknown> | null;
+  onSubmit: (data: OrateFormData) => Promise<void>;
+  onSkip: () => void;
+}
+
+export default function OrateIntakeForm({ prefillData, onSubmit, onSkip }: Props) {
+  const [speakingContext, setSpeakingContext] = useState<string>(
+    (prefillData?.orate_context as string) ?? ""
+  );
+  const [audience, setAudience] = useState<string>(
+    (prefillData?.orate_audience as string) ?? ""
+  );
+  const [weaknesses, setWeaknesses] = useState<string[]>(
+    (prefillData?.orate_weaknesses as string[]) ?? []
+  );
+  const [sessionGoal, setSessionGoal] = useState<string>(
+    (prefillData?.orate_session_goal as string) ?? ""
+  );
+  const [submitting, setSubmitting] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  function toggleWeakness(val: string) {
+    setWeaknesses((prev) => {
+      if (prev.includes(val)) return prev.filter((v) => v !== val);
+      if (prev.length >= 2) return prev; // max 2
+      return [...prev, val];
+    });
+  }
+
+  function validate(): boolean {
+    const e: Record<string, string> = {};
+    if (!speakingContext) e.context = "We need this to tailor your session context.";
+    if (!audience) e.audience = "Tell us who you're speaking to — it shapes all the feedback.";
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  }
+
+  async function handleSubmit() {
+    if (!validate()) return;
+    setSubmitting(true);
+    try {
+      await onSubmit({
+        orate_context: speakingContext,
+        orate_audience: audience,
+        orate_weaknesses: weaknesses,
+        orate_session_goal: sessionGoal.trim(),
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div>
+        <p className="text-edge text-xs font-black uppercase tracking-widest mb-1">
+          Step 1 of 1 — Your Speaking Context
+        </p>
+        <h2 className="text-clean font-black text-2xl mb-1 leading-tight">
+          Tell us about the room you&apos;re trying to own.
+        </h2>
+        <p className="text-edge text-sm">
+          Your AI coach adapts to your context. This takes under a minute.
+        </p>
+      </div>
+
+      {/* Speaking context */}
+      <div>
+        <label className="block text-edge/80 text-xs font-semibold uppercase tracking-wider mb-2">
+          What kind of speaking are you working on?
+        </label>
+        <div className="space-y-2" role="radiogroup" aria-label="Speaking context">
+          {SPEAKING_CONTEXTS.map((opt) => (
+            <button
+              key={opt.value}
+              role="radio"
+              aria-checked={speakingContext === opt.value}
+              onClick={() => setSpeakingContext(opt.value)}
+              className={`w-full px-4 py-3 rounded-xl border text-left transition-all duration-150 flex items-center gap-3 ${
+                speakingContext === opt.value
+                  ? "bg-edge/10 border-edge/60"
+                  : "bg-obsidian/40 border-edge/10 hover:border-edge/30"
+              }`}
+            >
+              <span className="text-xl">{opt.emoji}</span>
+              <span className={`text-sm font-medium ${speakingContext === opt.value ? "text-clean" : "text-edge"}`}>
+                {opt.label}
+              </span>
+            </button>
+          ))}
+        </div>
+        {errors.context && (
+          <p className="text-flag text-xs mt-1">{errors.context}</p>
+        )}
+      </div>
+
+      {/* Audience */}
+      <div>
+        <label className="block text-edge/80 text-xs font-semibold uppercase tracking-wider mb-2">
+          Who are you typically speaking to?
+        </label>
+        <div className="space-y-2" role="radiogroup" aria-label="Audience type">
+          {AUDIENCE_TYPES.map((opt) => (
+            <button
+              key={opt.value}
+              role="radio"
+              aria-checked={audience === opt.value}
+              onClick={() => setAudience(opt.value)}
+              className={`w-full px-4 py-3 rounded-xl border text-left transition-all duration-150 flex items-center gap-3 ${
+                audience === opt.value
+                  ? "bg-edge/10 border-edge/60"
+                  : "bg-obsidian/40 border-edge/10 hover:border-edge/30"
+              }`}
+            >
+              <span className="text-xl">{opt.emoji}</span>
+              <span className={`text-sm font-medium ${audience === opt.value ? "text-clean" : "text-edge"}`}>
+                {opt.label}
+              </span>
+            </button>
+          ))}
+        </div>
+        {errors.audience && (
+          <p className="text-flag text-xs mt-1">{errors.audience}</p>
+        )}
+      </div>
+
+      {/* Weaknesses */}
+      <div>
+        <label className="block text-edge/80 text-xs font-semibold uppercase tracking-wider mb-2">
+          Where do you lose the room? Be honest — we&apos;ve heard it all.
+        </label>
+        <div className="space-y-2" role="group" aria-label="Biggest weaknesses">
+          {WEAKNESS_OPTIONS.map((opt) => {
+            const checked = weaknesses.includes(opt.value);
+            const disabled = !checked && weaknesses.length >= 2;
+            return (
+              <button
+                key={opt.value}
+                onClick={() => toggleWeakness(opt.value)}
+                disabled={disabled}
+                className={`w-full px-4 py-3 rounded-xl border text-left transition-all duration-150 flex items-center gap-3 ${
+                  checked
+                    ? "bg-edge/10 border-edge/60"
+                    : disabled
+                    ? "bg-obsidian/20 border-edge/5 opacity-40 cursor-not-allowed"
+                    : "bg-obsidian/40 border-edge/10 hover:border-edge/30"
+                }`}
+              >
+                <span className="text-xl">{opt.emoji}</span>
+                <span className={`text-sm font-medium flex-1 ${checked ? "text-clean" : "text-edge"}`}>
+                  {opt.label}
+                </span>
+                {checked && (
+                  <span className="w-5 h-5 rounded-full bg-edge/30 flex items-center justify-center text-clean text-xs">✓</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-edge/50 text-xs mt-1">Pick up to 2.</p>
+      </div>
+
+      {/* Session goal */}
+      <div>
+        <label className="block text-edge/80 text-xs font-semibold uppercase tracking-wider mb-2">
+          What does success look like after this session?
+        </label>
+        <textarea
+          rows={3}
+          maxLength={240}
+          placeholder="e.g. I want to get through a 5-minute pitch without filler words. I have a board presentation in 2 weeks."
+          value={sessionGoal}
+          onChange={(e) => setSessionGoal(e.target.value)}
+          className="w-full bg-obsidian/60 border border-edge/20 text-clean placeholder-edge/40 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-edge/60 transition-colors resize-none"
+        />
+        <div className="flex justify-end mt-1">
+          <p className="text-edge/40 text-xs">{sessionGoal.length}/240</p>
+        </div>
+      </div>
+
+      {/* CTAs */}
+      <div className="flex flex-col gap-2 pt-1">
+        <button
+          onClick={handleSubmit}
+          disabled={submitting}
+          className="w-full bg-edge/20 hover:bg-edge/30 border border-edge/30 text-clean font-bold py-3.5 rounded-full transition-all flex items-center justify-center gap-2 disabled:opacity-60"
+        >
+          {submitting ? "Saving…" : "Start My Session"} <ArrowRight size={16} />
+        </button>
+        <button
+          onClick={onSkip}
+          className="w-full text-edge/50 hover:text-edge text-xs py-2 transition-colors"
+        >
+          Skip for now
+        </button>
+      </div>
+    </div>
+  );
+}

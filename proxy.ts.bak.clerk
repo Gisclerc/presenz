@@ -1,0 +1,45 @@
+/**
+ * proxy.ts — Presenz Next.js Clerk Middleware
+ * JDV Labs — August 8, 2026
+ *
+ * Protects authenticated routes and handles Clerk auth flow.
+ * See: https://clerk.com/docs/references/nextjs/clerk-middleware
+ *
+ * Auth strategy:
+ * - All /dashboard routes require authentication (hard redirect to sign-in)
+ * - /dashboard/onboarding also requires auth (redundant but explicit)
+ * - All other routes are public
+ */
+import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+import { NextResponse } from "next/server";
+
+// If Clerk is not configured, pass all requests through
+const CLERK_CONFIGURED =
+  !!process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY &&
+  process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY !== "pk_test_placeholder" &&
+  !process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY.includes("placeholder");
+
+const isProtectedRoute = createRouteMatcher(["/dashboard(.*)"]);
+
+export default CLERK_CONFIGURED
+  ? clerkMiddleware(async (auth, req) => {
+      const { userId } = await auth();
+
+      // Hard-auth: all /dashboard routes require sign-in
+      if (isProtectedRoute(req) && !userId) {
+        const signInUrl = new URL("/sign-in", req.url);
+        signInUrl.searchParams.set("redirect_url", req.nextUrl.pathname);
+        return NextResponse.redirect(signInUrl, { status: 307 });
+      }
+    })
+  : function proxy() {
+      // No Clerk configured — allow all requests through
+      return NextResponse.next();
+    };
+
+export const config = {
+  matcher: [
+    "/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)",
+    "/(api|trpc)(.*)",
+  ],
+};

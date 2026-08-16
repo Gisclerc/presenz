@@ -1,0 +1,317 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import Link from "next/link";
+import { ArrowRight, Lock, ChevronRight } from "lucide-react";
+import IntakeGate from "@/components/intake/IntakeGate";
+
+const scenarios = [
+  {
+    id: "negotiation",
+    title: "Offer Negotiation",
+    subtitle: "Land the number you deserve",
+    description:
+      "You've received a job offer $15K below your target. The hiring manager is waiting. Negotiate with confidence, not desperation.",
+    difficulty: "Intermediate",
+    duration: "15-20 min",
+    industry: "Career",
+    color: "#1A6EFF",
+    available: true,
+  },
+  {
+    id: "manager-conflict",
+    title: "Difficult Manager Conversation",
+    subtitle: "Navigate a high-stakes 1:1",
+    description:
+      "Your manager has been undermining your work in team meetings. You need to address it directly without burning the relationship.",
+    difficulty: "Advanced",
+    duration: "20-25 min",
+    industry: "Workplace",
+    color: "#F59E0B",
+    available: true,
+  },
+  {
+    id: "college-interview",
+    title: "College Admissions Interview",
+    subtitle: "Make your application come alive",
+    description:
+      "You're interviewing with an alumni interviewer from your dream school. One shot to stand out from 40,000 applicants.",
+    difficulty: "Beginner",
+    duration: "15-20 min",
+    industry: "Academic",
+    color: "#22C55E",
+    available: true,
+  },
+  {
+    id: "hostile-pitch",
+    title: "Hostile Investor Q&A",
+    subtitle: "Perform under maximum pressure",
+    description:
+      "You've just finished your startup pitch. Three skeptical investors are firing hard questions. Your company's funding depends on this.",
+    difficulty: "Expert",
+    duration: "20-30 min",
+    industry: "Startup",
+    color: "#EF4444",
+    available: true,
+  },
+  {
+    id: "crisis-comm",
+    title: "Team Crisis Communication",
+    subtitle: "Lead when everything is on fire",
+    description:
+      "Your team just shipped a critical bug that took down production for a major client. You're the one who has to address the team.",
+    difficulty: "Advanced",
+    duration: "20-25 min",
+    industry: "Leadership",
+    color: "#C8C8C8",
+    available: true,
+  },
+];
+
+const difficultyColor: Record<string, string> = {
+  Beginner: "#22C55E",
+  Intermediate: "#1A6EFF",
+  Advanced: "#F59E0B",
+  Expert: "#EF4444",
+};
+
+export default function C3STPage() {
+  const [selectedScenario, setSelectedScenario] = useState<string | null>(null);
+  const [planTier, setPlanTier] = useState<string>("free");
+
+  // Load user plan from profile
+  useEffect(() => {
+    const loadPlanTier = async () => {
+      try {
+        const res = await fetch("/api/user/profile");
+        if (!res.ok) throw new Error("Failed to load profile");
+        const data = await res.json();
+        setPlanTier(data.plan_tier || "free");
+      } catch (err) {
+        console.error("Error loading plan tier:", err);
+        setPlanTier("free");
+      }
+    };
+    loadPlanTier();
+  }, []);
+
+  const selected = scenarios.find((s) => s.id === selectedScenario);
+
+  return (
+    <>
+      <IntakeGate module="c3st" />
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+      {/* Header */}
+      <div className="mb-10">
+        <span className="text-cleared text-xs font-black uppercase tracking-widest block mb-2">
+          Learning · Performance Simulation
+        </span>
+        <h1 className="text-3xl font-black text-clean mb-3">
+          The room you fear. Practice it here.
+        </h1>
+        <p className="text-edge text-sm max-w-lg">
+          Learning puts you in high-stakes scenarios — in a safe environment. Build
+          composure, sharpen decisions, and perform when it matters.
+        </p>
+      </div>
+
+      {planTier === "student" && (
+        /* Pro gate for student tier */
+        <div className="mb-8 p-6 rounded-2xl bg-chamber/60 border border-alert/20 flex items-start gap-4">
+          <div className="w-10 h-10 rounded-xl bg-alert/10 flex items-center justify-center flex-shrink-0">
+            <Lock size={18} className="text-alert" />
+          </div>
+          <div>
+            <h3 className="text-clean font-bold text-base mb-1">
+              Learning requires a Pro plan
+            </h3>
+            <p className="text-edge text-sm mb-3">
+              Pressure simulation is our most advanced feature. It requires Pro
+              access to run live AI conversations and scenario analysis.
+            </p>
+            <Link
+              href="/pricing"
+              className="inline-flex items-center gap-2 bg-signal hover:bg-depth text-white font-semibold px-4 py-2 rounded-full text-sm transition-all"
+            >
+              Upgrade to Pro <ArrowRight size={14} />
+            </Link>
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+        {/* Scenario list */}
+        <div className="lg:col-span-2 space-y-3">
+          <h2 className="text-edge text-xs font-black uppercase tracking-wider mb-4">
+            Select a Scenario
+          </h2>
+          {scenarios.map((scenario) => (
+            <button
+              key={scenario.id}
+              onClick={() => setSelectedScenario(scenario.id)}
+              className={`w-full p-4 rounded-xl border text-left transition-all duration-200 flex items-center gap-3 ${
+                selectedScenario === scenario.id
+                  ? "bg-chamber/80 border-edge/30"
+                  : "bg-chamber/40 border-edge/10 hover:border-edge/20"
+              }`}
+            >
+              <div
+                className="w-1 h-8 rounded-full flex-shrink-0"
+                style={{ backgroundColor: scenario.color }}
+              />
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 mb-0.5">
+                  <span className="text-clean font-bold text-sm truncate">
+                    {scenario.title}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span
+                    className="text-xs font-semibold"
+                    style={{
+                      color: difficultyColor[scenario.difficulty],
+                    }}
+                  >
+                    {scenario.difficulty}
+                  </span>
+                  <span className="text-edge/40 text-xs">·</span>
+                  <span className="text-edge/60 text-xs">{scenario.duration}</span>
+                </div>
+              </div>
+              <ChevronRight
+                size={14}
+                className={`flex-shrink-0 transition-colors ${
+                  selectedScenario === scenario.id
+                    ? "text-clean"
+                    : "text-edge/30"
+                }`}
+              />
+            </button>
+          ))}
+        </div>
+
+        {/* Scenario detail */}
+        <div className="lg:col-span-3">
+          {selected ? (
+            <div className="p-6 rounded-2xl bg-chamber/60 border border-edge/10 h-full flex flex-col">
+              <div className="flex items-start justify-between mb-4">
+                <div>
+                  <div className="flex items-center gap-2 mb-1">
+                    <span
+                      className="text-xs font-black uppercase tracking-wider"
+                      style={{ color: selected.color }}
+                    >
+                      {selected.industry}
+                    </span>
+                    <span
+                      className="text-xs font-semibold px-2 py-0.5 rounded-full"
+                      style={{
+                        color: difficultyColor[selected.difficulty],
+                        backgroundColor: `${difficultyColor[selected.difficulty]}15`,
+                      }}
+                    >
+                      {selected.difficulty}
+                    </span>
+                  </div>
+                  <h2 className="text-clean font-black text-2xl">
+                    {selected.title}
+                  </h2>
+                  <p
+                    className="text-sm mt-1"
+                    style={{ color: `${selected.color}99` }}
+                  >
+                    {selected.subtitle}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <div className="text-edge/60 text-xs">{selected.duration}</div>
+                </div>
+              </div>
+
+              <p className="text-edge text-sm leading-relaxed mb-6 flex-1">
+                {selected.description}
+              </p>
+
+              {/* What you'll be evaluated on */}
+              <div className="p-4 rounded-xl bg-obsidian/60 border border-edge/10 mb-5">
+                <h4 className="text-clean text-xs font-bold uppercase tracking-wider mb-3">
+                  Evaluation Criteria
+                </h4>
+                <div className="space-y-2">
+                  {[
+                    { label: "Decision Quality", desc: "Were your choices sound?" },
+                    { label: "Composure Score", desc: "Did pressure affect your communication?" },
+                    { label: "Clarity Under Fire", desc: "Were you clear when it counted?" },
+                  ].map((item) => (
+                    <div key={item.label} className="flex items-center gap-3">
+                      <div
+                        className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                        style={{ backgroundColor: selected.color }}
+                      />
+                      <div>
+                        <span className="text-clean text-xs font-semibold">
+                          {item.label}
+                        </span>
+                        <span className="text-edge/60 text-xs ml-2">
+                          — {item.desc}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {planTier === "student" ? (
+                <Link
+                  href="/pricing"
+                  className="w-full inline-flex items-center justify-center gap-2 border border-alert/30 text-alert font-semibold py-3 rounded-full text-sm hover:bg-alert/5 transition-all"
+                >
+                  <Lock size={14} /> Upgrade to Start
+                </Link>
+              ) : (
+                <Link
+                  href={`/dashboard/c3st/session/${selected.id}`}
+                  className="w-full inline-flex items-center justify-center gap-2 font-bold py-4 rounded-full transition-all text-white"
+                  style={{ backgroundColor: selected.color }}
+                >
+                  Start Simulation <ArrowRight size={16} />
+                </Link>
+              )}
+            </div>
+          ) : (
+            <div className="p-12 rounded-2xl bg-chamber/40 border border-edge/10 flex flex-col items-center justify-center text-center h-full min-h-64">
+              <p className="text-clean font-bold text-base mb-2">
+                Select a scenario
+              </p>
+              <p className="text-edge text-sm">
+                Choose from 5 high-stakes scenarios on the left to see the
+                briefing and start your simulation.
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* What Learning tracks */}
+      <div className="mt-8 p-6 rounded-2xl bg-cleared/5 border border-cleared/10">
+        <h3 className="text-clean font-bold text-sm mb-3">
+          What Learning measures
+        </h3>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {[
+            { metric: "Decision Quality", icon: "🎯" },
+            { metric: "Composure Score", icon: "🧊" },
+            { metric: "Clarity Under Fire", icon: "💎" },
+            { metric: "Scenario Branch Path", icon: "🗺️" },
+          ].map((item) => (
+            <div key={item.metric} className="text-center p-3 rounded-xl bg-chamber/40 border border-edge/10">
+              <span className="text-xl block mb-1">{item.icon}</span>
+              <span className="text-edge text-xs">{item.metric}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+    </>
+  );
+}

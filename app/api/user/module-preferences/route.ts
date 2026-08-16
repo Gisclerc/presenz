@@ -1,0 +1,160 @@
+/**
+ * Presenz — Module Preferences API Route
+ * Migration 2026-08-09: Replaced Clerk auth() + Supabase with Better-Auth + Drizzle
+ *
+ * NOTE: presenz_module_preferences table is not in the current Drizzle schema
+ * because it wasn't in the original schema.sql. Keeping raw SQL via pool until
+ * the table is formally added to the Drizzle schema.
+ * TODO: Add presenz_module_preferences to lib/db/schema.ts
+ */
+import { auth } from "@/lib/auth";
+import { db, presenzUserProfiles, pool } from "@/lib/db";
+import { eq } from "drizzle-orm";
+import { headers } from "next/headers";
+import { NextRequest, NextResponse } from "next/server";
+
+type Module = "landit" | "orate" | "c3st";
+
+async function getUserId(): Promise<string | null> {
+  const session = await auth.api.getSession({ headers: await headers() });
+  return session?.user?.id || null;
+}
+
+// ─── GET ──────────────────────────────────────────────────────────────────────
+
+export async function GET(req: NextRequest) {
+  try {
+    const userId = await getUserId();
+    if (!userId) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const module = req.nextUrl.searchParams.get("module") as Module | null;
+    if (!module || !["landit", "orate", "c3st"].includes(module)) {
+      return NextResponse.json(
+        { error: "Invalid module. Expected: landit | orate | c3st" },
+        { status: 400 }
+      );
+    }
+
+    // Resolve user profile
+    const profiles = await db
+      .select({ id: presenzUserProfiles.id })
+      .from(presenzUserProfiles)
+      .where(eq(presenzUserProfiles.clerkUserId, userId))
+      .limit(1);
+
+    const profile = profiles[0];
+    if (!profile) {
+      return NextResponse.json({ preferences: null });
+    }
+
+    // Raw SQL for module preferences (table may not exist yet in new DB — graceful fallback)
+    try {
+      const result = await pool.query(
+        `SELECT * FROM presenz_module_preferences
+         WHERE user_profile_id = $1 AND module = $2
+         LIMIT 1`,
+        [profile.id, module]
+      );
+      return NextResponse.json({ preferences: result.rows[0] ?? null });
+    } catch {
+      // Table doesn't exist yet — return empty
+      return NextResponse.json({ preferences: null });
+    }
+  } catch (err) {
+    console.error("[module-preferences GET] Error:", err);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}
+
+// ─── POST ─────────────────────────────────────────────────────────────────────
+
+export async function POST(req: NextRequest) {
+  try {
+    const userId = await getUserId();
+    if (!userId) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const body = await req.json();
+    const { module, intake_skipped, ...fields } = body;
+
+    if (!module || !["landit", "orate", "c3st"].includes(module)) {
+      return NextResponse.json(
+        { error: "Invalid module. Expected: landit | orate | c3st" },
+        { status: 400 }
+      );
+    }
+
+    // Resolve user profile
+    const profiles = await db
+      .select({ id: presenzUserProfiles.id })
+      .from(presenzUserProfiles)
+      .where(eq(presenzUserProfiles.clerkUserId, userId))
+      .limit(1);
+
+    const profile = profiles[0];
+    if (!profile) {
+      return NextResponse.json({ error: "User profile not found" }, { status: 404 });
+    }
+
+    // Build upsert data — same fields as original
+    const upsertData: Record<string, unknown> = {
+      user_profile_id: profile.id,
+      module,
+      intake_skipped: intake_skipped ?? false,
+      updated_at: new Date().toISOString(),
+    };
+
+    if (!intake_skipped) {
+      upsertData.intake_completed_at = new Date().toISOString();
+    }
+
+    if (module === "landit") {
+      if (fields.landit_industry !== undefined) upsertData.landit_industry = fields.landit_industry;
+      if (fields.landit_target_role !== undefined) upsertData.landit_target_role = fields.landit_target_role;
+      if (fields.landit_experience !== undefined) upsertData.landit_experience = fields.landit_experience;
+      if (fields.landit_practice_areas !== undefined) upsertData.landit_practice_areas = fields.landit_practice_areas;
+      if (fields.landit_challenge !== undefined) upsertData.landit_challenge = fields.landit_challenge;
+    } else if (module === "orate") {
+      if (fields.orate_context !== undefined) upsertData.orate_context = fields.orate_context;
+      if (fields.orate_audience !== undefined) upsertData.orate_audience = fields.orate_audience;
+      if (fields.orate_weaknesses !== undefined) upsertData.orate_weaknesses = fields.orate_weaknesses;
+      if (fields.orate_session_goal !== undefined) upsertData.orate_session_goal = fields.orate_session_goal;
+    } else if (module === "c3st") {
+      if (fields.c3st_industry !== undefined) upsertData.c3st_industry = fields.c3st_industry;
+      if (fields.c3st_role !== undefined) upsertData.c3st_role = fields.c3st_role;
+      if (fields.c3st_pressure_level !== undefined) upsertData.c3st_pressure_level = fields.c3st_pressure_level;
+      if (fields.c3st_scenario_goals !== undefined) upsertData.c3st_scenario_goals = fields.c3st_scenario_goals;
+    }
+
+    try {
+      // Build dynamic upsert — column names from upsert data
+      const cols = Object.keys(upsertData);
+      const vals = Object.values(upsertData);
+      const placeholders = cols.map((_, i) => `$${i + 1}`).join(", ");
+      const updateCols = cols
+        .filter((c) => c !== "user_profile_id" && c !== "module")
+        .map((c) => `${c} = EXCLUDED.${c}`)
+        .join(", ");
+
+      const result = await pool.query(
+        `INSERT INTO presenz_module_preferences (${cols.join(", ")})
+         VALUES (${placeholders})
+         ON CONFLICT (user_profile_id, module)
+         DO UPDATE SET ${updateCols}
+         RETURNING *`,
+        vals
+      );
+
+      return NextResponse.json({ preferences: result.rows[0] });
+    } catch {
+      // Table may not exist yet
+      return NextResponse.json({ preferences: upsertData });
+    }
+  } catch (err) {
+    console.error("[module-preferences POST] Error:", err);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}

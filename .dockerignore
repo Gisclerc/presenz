@@ -1,0 +1,36 @@
+# .dockerignore — Presenz Docker Build
+# Explicitly controls the Docker build context (prevents .gitignore from leaking in)
+
+# Never copy node_modules or build output
+node_modules
+.next
+out
+build
+
+# Environment files with secrets (provided at runtime via docker-compose env)
+.env*.local
+.env.local
+.env.production.local
+.env.development.local
+
+# Git metadata
+.git
+.gitignore
+
+# Dev tooling
+.eslintrc.json
+*.tsbuildinfo
+
+# Supabase local dev
+supabase/.branches
+supabase/.temp
+
+# Editor
+.vscode
+.idea
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160" fill="none">
+  <rect width="160" height="160" fill="#121827"/>
+  <!-- Podium / standing area -->
+  <rect x="55" y="115" width="50" height="6" rx="2" fill="#2A2A2A" stroke="#C8C8C8" stroke-width="0.5" opacity="0.6"/>
+  <rect x="65" y="121" width="30" height="18" rx="1" fill="#222222" opacity="0.6"/>
+  <!-- Microphone stand -->
+  <rect x="78" y="90" width="4" height="25" rx="1" fill="#C8C8C8" opacity="0.4"/>
+  <ellipse cx="80" cy="88" rx="5" ry="7" fill="#C8C8C8" opacity="0.5"/>
+  <!-- Screen in background (for teleprompter/slides) -->
+  <rect x="20" y="30" width="120" height="70" rx="4" fill="#1A1A1A" stroke="#C8C8C8" stroke-width="1" opacity="0.4"/>
+  <rect x="26" y="36" width="108" height="58" rx="2" fill="#141414"/>
+  <!-- Slide content lines -->
+  <rect x="34" y="45" width="55" height="4" rx="2" fill="#C8C8C8" opacity="0.5"/>
+  <rect x="34" y="55" width="90" height="2" rx="1" fill="#C8C8C8" opacity="0.25"/>
+  <rect x="34" y="62" width="75" height="2" rx="1" fill="#C8C8C8" opacity="0.2"/>
+  <rect x="34" y="69" width="82" height="2" rx="1" fill="#C8C8C8" opacity="0.2"/>
+  <rect x="34" y="76" width="60" height="2" rx="1" fill="#C8C8C8" opacity="0.15"/>
+  <!-- Person silhouette (standing) -->
+  <!-- Head -->
+  <circle cx="80" cy="105" r="7" fill="#C8C8C8" opacity="0.4"/>
+  <!-- Speech arc lines (voice waves) -->
+  <path d="M95 100 Q105 105 95 110" stroke="#C8C8C8" stroke-width="1.5" fill="none" opacity="0.4" stroke-linecap="round"/>
+  <path d="M100 97 Q114 105 100 113" stroke="#C8C8C8" stroke-width="1.5" fill="none" opacity="0.25" stroke-linecap="round"/>
+  <!-- Glow effect -->
+  <circle cx="80" cy="80" r="40" fill="url(#glowSpeaking)" opacity="0.1"/>
+  <defs>
+    <radialGradient id="glowSpeaking" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#C8C8C8"/>
+      <stop offset="100%" stop-color="#C8C8C8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+</svg>
