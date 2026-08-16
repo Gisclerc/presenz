@@ -57,6 +57,7 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     // Require email verification for new signups
+    // TODO Sprint-3: flip to true after Resend transactional email is wired
     requireEmailVerification: false, // Set to true when email sending is configured
   },
 

@@ -28,6 +28,8 @@ const PUBLIC_PATHS = [
   "/api/resonance",   // Public character manifest
   "/_next",
   "/favicon.ico",
+  "/robots.txt",
+  "/sitemap.xml",
   "/images",
   "/logo",
   "/og-image",

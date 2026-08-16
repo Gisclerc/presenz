@@ -46,7 +46,7 @@ export const metadata: Metadata = {
       "Get the job. Own the room. Perform under pressure. The performance readiness platform built for the generation that has everything to prove.",
     images: [
       {
-        url: "/og-image.jpg",
+        url: "/og-image.png",
         width: 1200,
         height: 630,
         alt: "Presenz — Perform When It Counts",
@@ -58,7 +58,7 @@ export const metadata: Metadata = {
     title: "Presenz — Perform When It Counts",
     description:
       "Get the job. Own the room. Perform under pressure.",
-    images: ["/og-image.jpg"],
+    images: ["/og-image.png"],
   },
   robots: {
     index: true,
