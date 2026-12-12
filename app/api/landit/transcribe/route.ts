@@ -77,14 +77,15 @@ export async function POST(req: NextRequest) {
     try {
       const raw = await generateGeminiText({
         system:
-          "You are an accurate speech-to-text transcription engine for job interview practice. " +
-          "Transcribe the speaker's words faithfully with clean punctuation and capitalization. " +
-          "Output ONLY the spoken transcript — no labels, no timestamps, no quotes, no commentary. " +
-          "If the audio is silent or contains no intelligible speech, output exactly: [SILENCE]",
+          "You are a strict literal speech-to-text transcriber. " +
+          "Transcribe ONLY actual human words clearly spoken in the audio. " +
+          "NEVER invent, guess, complete, or hallucinate text. " +
+          "Output ONLY the verbatim transcript with natural punctuation, or output exactly [SILENCE] if the audio is silent, quiet noise, or has no clear human speech.",
         messages: [
           {
             role: "user",
-            content: "Transcribe this spoken interview answer.",
+            content:
+              "Listen to the attached audio. If you hear clear human speech, transcribe it verbatim. If there is no speech, output [SILENCE].",
             inlineData: [
               {
                 mimeType,
