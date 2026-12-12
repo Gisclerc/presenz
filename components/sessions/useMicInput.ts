@@ -42,22 +42,26 @@ let webSpeechNetworkBlocked = false;
 
 // ─── Browser capability checks (client-only) ──────────────────────────────────
 
+function isMobileOrTablet(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  const isTouchMac = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+  return /Android|iPhone|iPad|iPod|Mobi|Mobile/i.test(ua) || isTouchMac;
+}
+
 function isWebSpeechAvailable(): boolean {
   if (typeof window === "undefined") return false;
+  // On mobile/tablet (iOS Safari, Chrome iOS, Android Chrome), prefer MediaRecorder
+  // directly inside the user tap gesture: avoids iOS WebKit gesture expiration,
+  // iOS continuous-mode failures, and Android Chrome duplicate-phrase/beep bugs.
+  if (isMobileOrTablet()) return false;
+
   const win = window as Window & {
     SpeechRecognition?: unknown;
     webkitSpeechRecognition?: unknown;
   };
   const hasAPI = !!(win.SpeechRecognition || win.webkitSpeechRecognition);
   if (!hasAPI) return false;
-
-  // Safari iOS exposes webkitSpeechRecognition but fails in continuous mode
-  const ua = navigator.userAgent;
-  const isSafariIOS =
-    /iPad|iPhone|iPod/.test(ua) &&
-    !!(window as unknown as { webkit?: unknown }).webkit &&
-    !(window as unknown as { chrome?: unknown }).chrome;
-  if (isSafariIOS) return false;
 
   // Brave browser blocks Google's Web Speech endpoint and always throws 'network'
   const isBrave = !!(navigator as Navigator & { brave?: unknown }).brave;
@@ -82,6 +86,7 @@ function pickAudioMimeType(): string {
   const candidates = [
     "audio/webm;codecs=opus",
     "audio/webm",
+    "audio/mp4;codecs=mp4a.40.2",
     "audio/mp4",
     "audio/ogg;codecs=opus",
     "audio/ogg",
@@ -239,7 +244,20 @@ export function useMicInput(options: UseMicInputOptions = {}): UseMicInput {
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Request clean mobile/desktop voice constraints, falling back to plain { audio: true }
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
+
       if (!isMountedRef.current) {
         stream.getTracks().forEach((t) => t.stop());
         return;
@@ -292,8 +310,14 @@ export function useMicInput(options: UseMicInputOptions = {}): UseMicInput {
       setIsRecording(true);
       setInterimTranscript("");
 
-      // Collect data in 1s slices for reliability across Safari/Firefox/Chrome
-      recorder.start(1000);
+      // On iOS Safari / MP4 containers, calling start() without a timeslice avoids
+      // fragmented MP4 chunks that can fail decoding; use 1s slices for WebM/Ogg.
+      const isMp4 = (recorder.mimeType || mimeType).includes("mp4");
+      if (isMp4 || isMobileOrTablet()) {
+        recorder.start();
+      } else {
+        recorder.start(1000);
+      }
 
       // Auto-stop after 4 minutes to keep payload well below 4MB upload limit
       clearRecorderMaxTimer();

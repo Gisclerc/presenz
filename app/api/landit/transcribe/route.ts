@@ -15,6 +15,17 @@ const MAX_AUDIO_BYTES = 4 * 1024 * 1024; // 4MB (safe under Vercel 4.5MB limit)
 
 function normalizeAudioMimeType(rawType: string, filename: string): string {
   const base = rawType.split(";")[0].trim().toLowerCase();
+  // Mobile browsers (especially iOS Safari / Android) sometimes label audio-only
+  // MediaRecorder blobs as video/mp4, video/webm, audio/x-m4a, or audio/m4a.
+  if (base === "video/mp4" || base === "audio/x-m4a" || base === "audio/m4a") {
+    return "audio/mp4";
+  }
+  if (base === "video/webm") {
+    return "audio/webm";
+  }
+  if (base === "audio/x-wav") {
+    return "audio/wav";
+  }
   if (
     base === "audio/webm" ||
     base === "audio/mp4" ||
@@ -22,11 +33,10 @@ function normalizeAudioMimeType(rawType: string, filename: string): string {
     base === "audio/mp3" ||
     base === "audio/ogg" ||
     base === "audio/wav" ||
-    base === "audio/x-wav" ||
     base === "audio/flac" ||
     base === "audio/aac"
   ) {
-    return base === "audio/x-wav" ? "audio/wav" : base;
+    return base;
   }
 
   const lowerName = filename.toLowerCase();

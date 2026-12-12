@@ -115,16 +115,17 @@ interface MicButtonProps {
 function MicButton({ isRecording, isDisabled, onToggle }: MicButtonProps) {
   return (
     <button
+      type="button"
       onClick={onToggle}
       disabled={isDisabled}
       aria-label={isRecording ? "Stop recording" : "Start recording"}
       className={[
-        "w-14 h-14 rounded-full flex items-center justify-center transition-all duration-200",
+        "w-14 h-14 shrink-0 rounded-full flex items-center justify-center transition-all duration-200 touch-manipulation select-none",
         isDisabled
           ? "bg-chamber/30 border border-edge/10 text-edge/20 cursor-not-allowed"
           : isRecording
-          ? "bg-flag/20 border-2 border-flag text-flag hover:bg-flag/30 shadow-lg"
-          : "bg-signal/10 border-2 border-signal/40 text-signal hover:bg-signal/20 hover:border-signal",
+          ? "bg-flag/20 border-2 border-flag text-flag hover:bg-flag/30 active:scale-95 shadow-lg"
+          : "bg-signal/10 border-2 border-signal/40 text-signal hover:bg-signal/20 hover:border-signal active:scale-95",
       ].join(" ")}
     >
       {isRecording ? <MicOff size={22} /> : <Mic size={22} />}
@@ -577,7 +578,7 @@ export default function InterviewSessionActive({
               ================================================================ */}
           <div
             className={[
-              "flex items-center justify-center gap-4 h-24 rounded-2xl border transition-all duration-300",
+              "flex items-center justify-center gap-3 sm:gap-4 px-4 h-24 rounded-2xl border transition-all duration-300",
               micEnabled
                 ? "border-flag/40 bg-flag/5"
                 : session.state === "processing"
@@ -596,7 +597,7 @@ export default function InterviewSessionActive({
             />
 
             {/* GROVE: WaveformVisualizer — recording pulse animation */}
-            <div className="flex-1 max-w-[200px]">
+            <div className="flex-1 min-w-[80px] max-w-[200px]">
               <WaveformVisualizer
                 state={
                   mic.isTranscribing
@@ -611,7 +612,10 @@ export default function InterviewSessionActive({
             </div>
 
             {/* State label */}
-            <span className="text-edge/50 text-xs w-28 text-right">
+            <span
+              aria-live="polite"
+              className="text-edge/60 text-xs shrink-0 text-right max-w-[120px] leading-snug"
+            >
               {mic.isTranscribing
                 ? "Transcribing…"
                 : micEnabled
