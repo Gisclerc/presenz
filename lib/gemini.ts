@@ -3,9 +3,15 @@
 // Replaces @anthropic-ai/sdk across all AI route handlers.
 // ─────────────────────────────────────────────────────────────────────────────
 
+export interface GeminiInlineData {
+  mimeType: string;
+  data: string; // base64-encoded payload
+}
+
 export interface GeminiMessage {
   role: "user" | "assistant";
   content: string;
+  inlineData?: GeminiInlineData[];
 }
 
 export interface GenerateGeminiOptions {
@@ -103,15 +109,24 @@ export async function generateGeminiText(options: GenerateGeminiOptions): Promis
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
   // Convert messages to Gemini format and merge consecutive same-role turns
-  const contents: Array<{ role: "user" | "model"; parts: Array<{ text: string }> }> = [];
+  type GeminiContentPart = { text: string } | { inlineData: GeminiInlineData };
+  const contents: Array<{ role: "user" | "model"; parts: GeminiContentPart[] }> = [];
   for (const msg of options.messages) {
     const role: "user" | "model" = msg.role === "assistant" ? "model" : "user";
-    const text = msg.content ?? "";
+    const msgParts: GeminiContentPart[] = [];
+    if (msg.inlineData && msg.inlineData.length > 0) {
+      for (const item of msg.inlineData) {
+        msgParts.push({ inlineData: item });
+      }
+    }
+    if (msg.content || msgParts.length === 0) {
+      msgParts.push({ text: msg.content ?? "" });
+    }
     const prev = contents[contents.length - 1];
     if (prev && prev.role === role) {
-      prev.parts.push({ text });
+      prev.parts.push(...msgParts);
     } else {
-      contents.push({ role, parts: [{ text }] });
+      contents.push({ role, parts: msgParts });
     }
   }
 

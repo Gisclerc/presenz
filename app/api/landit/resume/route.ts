@@ -14,33 +14,24 @@ import {
   isGeminiConfigured,
   parseGeminiJson,
 } from "@/lib/gemini";
-import { PDFParse } from "pdf-parse";
 import mammoth from "mammoth";
+
+export const maxDuration = 60;
 
 const BUCKET = "presenz-resumes"; // TODO: migrate to local/S3 storage
 
-// ── Text extraction ────────────────────────────────────────────────
+// ── Text extraction (DOCX / plain text — PDFs are sent natively to Gemini) ───
 
-async function extractResumeText(buffer: Buffer, filename: string, mimeType: string): Promise<string> {
-  const isPDF = mimeType === "application/pdf" || filename.toLowerCase().endsWith(".pdf");
-  const isDOCX =
-    mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
-    filename.toLowerCase().endsWith(".docx");
+function isPdfFile(filename: string, mimeType: string): boolean {
+  return mimeType === "application/pdf" || filename.toLowerCase().endsWith(".pdf");
+}
 
-  if (isPDF) {
-    const parser = new PDFParse({ data: buffer });
-    const result = await parser.getText();
-    return result.text || "";
-  } else if (isDOCX) {
+async function extractDocxText(buffer: Buffer): Promise<string> {
+  try {
     const result = await mammoth.extractRawText({ buffer });
     return result.value || "";
-  } else {
-    try {
-      const result = await mammoth.extractRawText({ buffer });
-      return result.value || "";
-    } catch {
-      return "";
-    }
+  } catch {
+    return "";
   }
 }
 
@@ -66,16 +57,7 @@ const RESUME_ANALYSIS_SCHEMA = {
   required: ["ats_score", "strengths", "improvements", "keyword_gaps", "overall_feedback"],
 };
 
-async function analyzeResumeWithGemini(resumeText: string): Promise<ResumeAnalysis> {
-  if (!isGeminiConfigured()) {
-    throw new Error("AI service not configured");
-  }
-
-  const rawText = await generateGeminiText({
-    system: `You are a supportive career coach at Presenz. You give honest, warm, and direct feedback — like a mentor who genuinely wants to see the person succeed. Analyze resumes and return structured JSON only. No markdown, no explanation, no code fences.`,
-    messages: [{
-      role: "user",
-      content: `Analyze this resume and return ONLY a valid JSON object with this exact structure:
+const RESUME_PROMPT_INSTRUCTIONS = `Analyze this resume and return ONLY a valid JSON object with this exact structure:
 {
   "ats_score": <integer 0-100>,
   "strengths": ["<string>", "<string>", "<string>"],
@@ -84,15 +66,34 @@ async function analyzeResumeWithGemini(resumeText: string): Promise<ResumeAnalys
   "overall_feedback": "<2-3 sentences, warm and conversational — speak directly to the person, not about them. Acknowledge what's working, be honest about what needs to change, and leave them feeling capable and motivated. Use 'you' and 'your' — not 'the candidate' or 'this resume'>"
 }
 
-Scoring: 75-100 strong, 50-74 average, 0-49 needs work. Arrays 3-5 items. Be specific and actionable. Write strengths and improvements as direct coaching points — 'You have...' or 'Add...' not 'The candidate demonstrates...'
+Scoring: 75-100 strong, 50-74 average, 0-49 needs work. Arrays 3-5 items. Be specific and actionable. Write strengths and improvements as direct coaching points — 'You have...' or 'Add...' not 'The candidate demonstrates...'`;
 
-RESUME:
-${resumeText.slice(0, 12000)}`
-    }],
+async function analyzeResumeWithGemini(input: {
+  resumeText?: string;
+  pdfBase64?: string;
+}): Promise<ResumeAnalysis> {
+  if (!isGeminiConfigured()) {
+    throw new Error("AI service not configured");
+  }
+
+  const rawText = await generateGeminiText({
+    system: `You are a supportive career coach at Presenz. You give honest, warm, and direct feedback — like a mentor who genuinely wants to see the person succeed. Analyze resumes and return structured JSON only. No markdown, no explanation, no code fences.`,
+    messages: [
+      input.pdfBase64
+        ? {
+            role: "user",
+            content: `${RESUME_PROMPT_INSTRUCTIONS}\n\nAnalyze the attached PDF resume thoroughly.`,
+            inlineData: [{ mimeType: "application/pdf", data: input.pdfBase64 }],
+          }
+        : {
+            role: "user",
+            content: `${RESUME_PROMPT_INSTRUCTIONS}\n\nRESUME:\n${(input.resumeText || "").slice(0, 12000)}`,
+          },
+    ],
     maxTokens: 1024,
     jsonMode: true,
     responseSchema: RESUME_ANALYSIS_SCHEMA,
-    timeoutMs: 30000,
+    timeoutMs: 45000,
   });
 
   const parsed = parseGeminiJson<ResumeAnalysis>(rawText);
@@ -160,17 +161,29 @@ export async function POST(req: NextRequest) {
     // after adding those columns to the schema.
     void storagePath; // suppress unused warning until storage is implemented
 
-    // Extract text and run Gemini analysis
+    // Run Gemini analysis (native PDF inlineData for PDFs; mammoth text extraction for DOCX)
     let analysis: ResumeAnalysis | null = null;
     let analysisError: string | null = null;
 
     try {
-      const resumeText = await extractResumeText(buffer, file.name, file.type);
-      if (resumeText.trim().length < 50) {
-        analysisError = "Could not extract enough text from your resume. Try a different format.";
+      if (isPdfFile(file.name, file.type)) {
+        if (buffer.length < 100) {
+          analysisError = "The uploaded PDF appears empty. Please upload a valid resume PDF.";
+        } else {
+          analysis = await analyzeResumeWithGemini({
+            pdfBase64: buffer.toString("base64"),
+          });
+        }
       } else {
-        analysis = await analyzeResumeWithGemini(resumeText);
+        const resumeText = await extractDocxText(buffer);
+        if (resumeText.trim().length < 50) {
+          analysisError = "Could not extract enough text from your resume. Try uploading a PDF or .docx file.";
+        } else {
+          analysis = await analyzeResumeWithGemini({ resumeText });
+        }
+      }
 
+      if (analysis) {
         // Store analysis in database
         // TODO: Add presenz_resume_analyses table to migration schema
         await pool.query(

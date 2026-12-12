@@ -47,10 +47,6 @@ export default function ResumeUploadPage() {
   const [error, setError] = useState<string | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
 
-  if (isLoaded && !userId) {
-    return <GuestGate featureName="Resume Analysis" />;
-  }
-
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
     setDragOver(false);
@@ -60,6 +56,10 @@ export default function ResumeUploadPage() {
       setError(null);
     }
   }, []);
+
+  if (isLoaded && !userId) {
+    return <GuestGate featureName="Resume Analysis" />;
+  }
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selected = e.target.files?.[0];
@@ -78,10 +78,10 @@ export default function ResumeUploadPage() {
       return;
     }
 
-    // Client-side file size validation — max 5MB
-    const maxSize = 5 * 1024 * 1024; // 5MB
+    // Client-side file size validation — max 4MB (safe under Vercel 4.5MB limit)
+    const maxSize = 4 * 1024 * 1024; // 4MB
     if (selected.size > maxSize) {
-      setError("File is too large. Maximum size is 5MB.");
+      setError("File is too large. Maximum size is 4MB.");
       e.target.value = "";
       return;
     }
@@ -98,14 +98,14 @@ export default function ResumeUploadPage() {
     const allowedExtensions = [".pdf", ".doc", ".docx"];
     const fileExt = file.name.toLowerCase().slice(file.name.lastIndexOf("."));
     const isValidType = allowedTypes.includes(file.type) || allowedExtensions.includes(fileExt);
-    const maxSize = 5 * 1024 * 1024; // 5MB
+    const maxSize = 4 * 1024 * 1024; // 4MB
 
     if (!isValidType) {
       setError("Please upload a PDF or Word document (.pdf, .doc, .docx)");
       return;
     }
     if (file.size > maxSize) {
-      setError("File is too large. Maximum size is 5MB.");
+      setError("File is too large. Maximum size is 4MB.");
       return;
     }
 
@@ -271,7 +271,7 @@ export default function ResumeUploadPage() {
                 </div>
                 <div>
                   <p className="text-clean font-semibold text-sm">Drop your resume here</p>
-                  <p className="text-edge text-xs mt-1">PDF or Word document — max 10MB</p>
+                  <p className="text-edge text-xs mt-1">PDF or Word document — max 4MB</p>
                 </div>
                 <p className="text-signal text-xs font-semibold">Or click to browse</p>
               </div>

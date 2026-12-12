@@ -50,10 +50,12 @@ export const auth = betterAuth({
   // Base URL for OAuth redirects and email links
   baseURL: process.env.BETTER_AUTH_URL || "https://presenz.tech",
 
-  // Allow both apex and www production domains
+  // Allow apex, www, Vercel production alias, and configured auth URL
   trustedOrigins: [
     "https://presenz.tech",
     "https://www.presenz.tech",
+    "https://presenz-beta.vercel.app",
+    ...(process.env.VERCEL_URL ? [`https://${process.env.VERCEL_URL}`] : []),
     ...(process.env.BETTER_AUTH_URL ? [process.env.BETTER_AUTH_URL] : []),
   ],
 

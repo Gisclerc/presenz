@@ -40,7 +40,12 @@
 import { createAuthClient } from "better-auth/react";
 
 export const authClient = createAuthClient({
-  baseURL: process.env.NEXT_PUBLIC_APP_URL || "https://presenz.tech",
+  // Always use the current browser origin on the client so auth works seamlessly
+  // across presenz.tech, www.presenz.tech, Vercel preview URLs, and localhost.
+  baseURL:
+    typeof window !== "undefined"
+      ? window.location.origin
+      : process.env.NEXT_PUBLIC_APP_URL || "https://presenz.tech",
 });
 
 // Named exports for convenience

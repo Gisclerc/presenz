@@ -48,8 +48,8 @@ function isPublicPath(pathname: string): boolean {
 async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Allow public paths through
-  if (isPublicPath(pathname)) {
+  // Allow public paths and API routes through (API routes enforce auth and return JSON 401)
+  if (isPublicPath(pathname) || pathname.startsWith("/api/")) {
     return NextResponse.next();
   }
 
