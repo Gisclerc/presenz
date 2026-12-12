@@ -12,6 +12,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { ArrowLeft, User, Mail, Lock, Save, CheckCircle } from "lucide-react";
 import { useSession, authClient } from "@/lib/auth-client";
+import { ResetProfileDataCard } from "@/components/settings/ResetProfileDataCard";
 
 export default function AccountSettingsClient() {
   const { data: session } = useSession();
@@ -146,6 +147,9 @@ export default function AccountSettingsClient() {
             Change Password
           </a>
         </div>
+
+        {/* Reset Profile Data (keeps account login intact) */}
+        <ResetProfileDataCard />
 
         {/* Danger Zone */}
         <div className="p-6 rounded-2xl bg-chamber/60 border border-red-500/20">

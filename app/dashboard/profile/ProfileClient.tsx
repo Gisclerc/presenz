@@ -10,6 +10,7 @@
 import { useState, useEffect, useCallback } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { ResetProfileDataCard } from "@/components/settings/ResetProfileDataCard";
 import {
   User,
   Briefcase,
@@ -750,6 +751,11 @@ export default function ProfileClient({ authData }: { authData?: { userId: strin
                 </>
               )}
             </button>
+          </div>
+
+          {/* ── Reset Profile Data ────────────────────────────────────────────── */}
+          <div className="pt-4">
+            <ResetProfileDataCard />
           </div>
         </div>
       )}
