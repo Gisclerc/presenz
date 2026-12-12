@@ -1,22 +1,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // useInterviewSession.ts — Echo / JDV Labs Sim Team
 // Sprint 2 · 2026-08-01
-//
-// Interview Session State Machine — custom React hook
-// Owns: all session state, API calls, conversation history, streaming
-// Does NOT own: UI rendering (Sable), animations (Grove)
-//
-// State machine (all transitions hardcoded — no undefined states):
-//
-//   idle ──────────────────────► loading   (startSession called)
-//   loading ───────────────────► question  (API success — got first question)
-//   loading ───────────────────► error     (API failure)
-//   question ──────────────────► processing (submitAnswer called)
-//   processing ────────────────► feedback  (API response received)
-//   feedback (not last) ───────► loading   (nextQuestion called)
-//   loading ───────────────────► question  (API success — got next question)
-//   feedback (last) ───────────► complete  (nextQuestion called)
-//   any ───────────────────────► error     (unhandled exception)
+// Updated: consume server data.scores directly, populate questionRecords,
+//          preserve role/intake context across all turns, persist sessions to DB
 // ─────────────────────────────────────────────────────────────────────────────
 
 "use client";
@@ -43,13 +29,6 @@ export interface InterviewConfig {
   totalQuestions?: number;
 }
 
-export interface QuestionRecord {
-  questionText: string;
-  userAnswer: string;
-  feedback: string | null;
-  scores: { star: number; clarity: number; specificity: number; relevance: number } | null;
-}
-
 export interface AnswerScores {
   star: number;        // 0–10
   clarity: number;     // 0–10
@@ -57,9 +36,17 @@ export interface AnswerScores {
   relevance: number;   // 0–10
 }
 
+export interface QuestionRecord {
+  questionText: string;
+  userAnswer: string;
+  feedback: string | null;
+  scores: AnswerScores | null;
+}
+
 export interface UseInterviewSession {
   // State
   state: SessionState;
+  sessionId: string | null;
   currentQuestion: string;
   currentQuestionNumber: number;  // 1-based
   totalQuestions: number;
@@ -76,6 +63,7 @@ export interface UseInterviewSession {
   endSession: () => void;
   setUserAnswer: (text: string) => void;
   addQuestionRecord: (record: QuestionRecord) => void;
+  saveSessionProgress: (durationSeconds: number, status?: "completed" | "abandoned") => Promise<void>;
 }
 
 // ─── Conversation history (for multi-turn context) ───────────────────────────
@@ -123,7 +111,12 @@ type SessionAction =
   | { type: "QUESTION_LOADED"; question: string }
   | { type: "SET_USER_ANSWER"; answer: string }
   | { type: "SUBMIT_ANSWER"; answer: string }
-  | { type: "FEEDBACK_RECEIVED"; feedback: string; scores: AnswerScores; conversationTurns: ConversationTurn[] }
+  | {
+      type: "FEEDBACK_RECEIVED";
+      feedback: string;
+      scores: AnswerScores | null;
+      conversationTurns: ConversationTurn[];
+    }
   | { type: "NEXT_QUESTION" }
   | { type: "SESSION_COMPLETE" }
   | { type: "SET_ERROR"; error: string }
@@ -137,7 +130,7 @@ function reducer(state: SessionInternalState, action: SessionAction): SessionInt
     // idle → loading
     case "START_LOADING":
       return {
-        ...state,
+        ...initialState,
         sessionState: "loading",
         totalQuestions: action.totalQuestions,
         error: null,
@@ -153,6 +146,9 @@ function reducer(state: SessionInternalState, action: SessionAction): SessionInt
         currentQuestionNumber: 1,
         totalQuestions: action.totalQuestions,
         userAnswer: "",
+        feedback: "",
+        scores: null,
+        questionRecords: [],
         conversationHistory: [
           { role: "assistant", content: action.question },
         ],
@@ -168,6 +164,10 @@ function reducer(state: SessionInternalState, action: SessionAction): SessionInt
         userAnswer: "",
         feedback: "",
         scores: null,
+        conversationHistory: [
+          ...state.conversationHistory,
+          { role: "assistant", content: action.question },
+        ],
       };
 
     // question → recording (mic interaction layer)
@@ -201,18 +201,26 @@ function reducer(state: SessionInternalState, action: SessionAction): SessionInt
     case "SET_USER_ANSWER":
       return { ...state, userAnswer: action.answer };
 
-    // processing → feedback
-    case "FEEDBACK_RECEIVED":
+    // processing → feedback (records completed Q&A turn automatically)
+    case "FEEDBACK_RECEIVED": {
+      const record: QuestionRecord = {
+        questionText: state.currentQuestion,
+        userAnswer: state.userAnswer,
+        feedback: action.feedback,
+        scores: action.scores,
+      };
       return {
         ...state,
         sessionState: "feedback",
         feedback: action.feedback,
         scores: action.scores,
+        questionRecords: [...state.questionRecords, record],
         conversationHistory: [
           ...state.conversationHistory,
           ...action.conversationTurns,
         ],
       };
+    }
 
     // feedback → loading (when more questions remain)
     case "NEXT_QUESTION":
@@ -256,10 +264,6 @@ function reducer(state: SessionInternalState, action: SessionAction): SessionInt
 
 // ─── API helpers ──────────────────────────────────────────────────────────────
 
-/**
- * Reads a streaming response from /api/landit/interview.
- * Returns the full accumulated text when the stream closes.
- */
 async function readStream(response: Response): Promise<string> {
   if (!response.body) {
     const json = await response.json();
@@ -275,7 +279,6 @@ async function readStream(response: Response): Promise<string> {
     if (done) break;
 
     const chunk = decoder.decode(value, { stream: true });
-    // Handle Server-Sent Events format: "data: {...}\n\n"
     const lines = chunk.split("\n");
     for (const line of lines) {
       if (line.startsWith("data: ")) {
@@ -286,11 +289,9 @@ async function readStream(response: Response): Promise<string> {
           if (parsed.text) accumulated += parsed.text;
           else if (parsed.content) accumulated += parsed.content;
         } catch {
-          // Plain text chunk — not JSON SSE
           accumulated += data;
         }
       } else if (line.trim() && !line.startsWith(":")) {
-        // Raw text streaming (non-SSE)
         accumulated += line;
       }
     }
@@ -299,73 +300,87 @@ async function readStream(response: Response): Promise<string> {
   return accumulated;
 }
 
+function clamp(val: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, val));
+}
+
+function parseScoreNum(value: unknown): number | null {
+  const num = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(num)) return null;
+  return clamp(Math.round(num), 0, 10);
+}
+
+function validateScoresObject(raw: unknown): AnswerScores | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  const star = parseScoreNum(obj.star ?? obj.starScore ?? obj.structure);
+  const clarity = parseScoreNum(obj.clarity ?? obj.clarityScore);
+  const specificity = parseScoreNum(obj.specificity ?? obj.specificityScore);
+  const relevance = parseScoreNum(obj.relevance ?? obj.relevanceScore);
+  if (star === null || clarity === null || specificity === null || relevance === null) {
+    return null;
+  }
+  return { star, clarity, specificity, relevance };
+}
+
 /**
- * Parse scores from AI feedback text.
- * Looks for JSON block or inline score markers.
- * Falls back to default scores if parsing fails.
+ * Fallback parser only used if the API did not return a structured `scores` object.
+ * Returns `scores: null` rather than fabricating fake 7/7/7/7 scores if none exist.
  */
-function parseScoresFromFeedback(text: string): { feedback: string; scores: AnswerScores } {
-  // Try to extract JSON block: ```json { ... } ```
-  const jsonMatch = text.match(/```json\s*([\s\S]*?)\s*```/i);
+function parseScoresFromFeedback(text: string): { feedback: string; scores: AnswerScores | null } {
+  const jsonMatch = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
   if (jsonMatch) {
     try {
-      const parsed = JSON.parse(jsonMatch[1]);
-      const scores: AnswerScores = {
-        star: clamp(parsed.star ?? parsed.starScore ?? 7, 0, 10),
-        clarity: clamp(parsed.clarity ?? parsed.clarityScore ?? 7, 0, 10),
-        specificity: clamp(parsed.specificity ?? parsed.specificityScore ?? 7, 0, 10),
-        relevance: clamp(parsed.relevance ?? parsed.relevanceScore ?? 7, 0, 10),
-      };
-      const feedback = text.replace(/```json[\s\S]*?```/i, "").trim();
-      return { feedback, scores };
+      const validated = validateScoresObject(JSON.parse(jsonMatch[1]));
+      if (validated) {
+        const feedback = text.replace(/```(?:json)?\s*[\s\S]*?\s*```/gi, "").trim();
+        return { feedback, scores: validated };
+      }
     } catch {
       // fall through
     }
   }
 
-  // Try inline: "STAR: 8/10, Clarity: 7/10, ..."
   const starMatch = text.match(/STAR[:\s]+(\d+(?:\.\d+)?)/i);
   const clarityMatch = text.match(/Clarity[:\s]+(\d+(?:\.\d+)?)/i);
   const specificityMatch = text.match(/Specific(?:ity)?[:\s]+(\d+(?:\.\d+)?)/i);
   const relevanceMatch = text.match(/Relevan(?:ce|t)[:\s]+(\d+(?:\.\d+)?)/i);
 
-  if (starMatch || clarityMatch || specificityMatch || relevanceMatch) {
-    return {
-      feedback: text,
-      scores: {
-        star: starMatch ? clamp(parseFloat(starMatch[1]), 0, 10) : 7,
-        clarity: clarityMatch ? clamp(parseFloat(clarityMatch[1]), 0, 10) : 7,
-        specificity: specificityMatch ? clamp(parseFloat(specificityMatch[1]), 0, 10) : 7,
-        relevance: relevanceMatch ? clamp(parseFloat(relevanceMatch[1]), 0, 10) : 7,
-      },
-    };
+  if (starMatch && clarityMatch && specificityMatch && relevanceMatch) {
+    const validated = validateScoresObject({
+      star: parseFloat(starMatch[1]),
+      clarity: parseFloat(clarityMatch[1]),
+      specificity: parseFloat(specificityMatch[1]),
+      relevance: parseFloat(relevanceMatch[1]),
+    });
+    if (validated) {
+      return { feedback: text, scores: validated };
+    }
   }
 
-  // No scores in response — return defaults
-  return {
-    feedback: text,
-    scores: { star: 7, clarity: 7, specificity: 7, relevance: 7 },
-  };
-}
-
-function clamp(val: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, val));
+  return { feedback: text, scores: null };
 }
 
 // ─── Hook ─────────────────────────────────────────────────────────────────────
 
 export function useInterviewSession(): UseInterviewSession {
   const [state, dispatch] = useReducer(reducer, initialState);
-  // Ref so async closures always see the latest state without stale closure issues
   const stateRef = useRef(state);
   stateRef.current = state;
+
+  // Preserve interview config and intakeContext across evaluate & next_question turns
+  const configRef = useRef<InterviewConfig | null>(null);
+  const intakeContextRef = useRef<Record<string, unknown> | null>(null);
 
   // ── startSession: idle → loading → question ──────────────────────────────
   const startSession = useCallback(async (config: InterviewConfig, intakeContext?: Record<string, unknown> | null) => {
     const totalQ = config.totalQuestions ?? 5;
+    configRef.current = config;
+    intakeContextRef.current = intakeContext ?? null;
     dispatch({ type: "START_LOADING", totalQuestions: totalQ });
 
     try {
+      // 1. Ask AI for first question (also checks free-tier quota)
       const response = await fetch("/api/landit/interview", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -376,7 +391,7 @@ export function useInterviewSession(): UseInterviewSession {
           level: config.level,
           interviewType: config.interviewType,
           totalQuestions: totalQ,
-          intakeContext: intakeContext ?? undefined, // Sprint R1: wire intake context for personalization
+          intakeContext: intakeContext ?? undefined,
         }),
       });
 
@@ -387,9 +402,30 @@ export function useInterviewSession(): UseInterviewSession {
 
       const data = await response.json();
 
+      // 2. Create persistent DB session record (non-fatal)
+      let persistentSessionId: string = data.session_id ?? crypto.randomUUID();
+      try {
+        const sessRes = await fetch("/api/landit/interview/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            jobTitle: config.jobTitle,
+            industry: config.industry,
+            role: config.level,
+            sessionType: config.interviewType,
+          }),
+        });
+        if (sessRes.ok) {
+          const sessData = await sessRes.json();
+          if (sessData.sessionId) persistentSessionId = sessData.sessionId;
+        }
+      } catch {
+        // Non-fatal: continue with client/API session id
+      }
+
       dispatch({
         type: "SESSION_STARTED",
-        sessionId: data.session_id ?? crypto.randomUUID(),
+        sessionId: persistentSessionId,
         question: data.question ?? "Tell me about yourself and your background.",
         totalQuestions: data.totalQuestions ?? totalQ,
       });
@@ -411,6 +447,8 @@ export function useInterviewSession(): UseInterviewSession {
 
     dispatch({ type: "SUBMIT_ANSWER", answer });
 
+    const activeConfig = configRef.current;
+
     try {
       const response = await fetch("/api/landit/interview", {
         method: "POST",
@@ -422,7 +460,11 @@ export function useInterviewSession(): UseInterviewSession {
           question: current.currentQuestion,
           answer,
           conversationHistory: current.conversationHistory,
-          jobTitle: current.sessionId, // passed via session context on server
+          jobTitle: activeConfig?.jobTitle,
+          industry: activeConfig?.industry,
+          level: activeConfig?.level,
+          interviewType: activeConfig?.interviewType,
+          intakeContext: intakeContextRef.current ?? undefined,
         }),
       });
 
@@ -431,18 +473,30 @@ export function useInterviewSession(): UseInterviewSession {
         throw new Error(err.error ?? `HTTP ${response.status}`);
       }
 
-      let rawFeedback: string;
+      let feedback: string;
+      let scores: AnswerScores | null;
 
       // Handle streaming vs JSON response
       const contentType = response.headers.get("content-type") ?? "";
       if (contentType.includes("text/event-stream") || contentType.includes("text/plain")) {
-        rawFeedback = await readStream(response);
+        const rawFeedback = await readStream(response);
+        const parsed = parseScoresFromFeedback(rawFeedback);
+        feedback = parsed.feedback;
+        scores = parsed.scores;
       } else {
         const data = await response.json();
-        rawFeedback = data.feedback ?? data.content ?? JSON.stringify(data);
-      }
+        const serverScores = validateScoresObject(data.scores);
+        const rawFeedback = data.feedback ?? data.content ?? "";
 
-      const { feedback, scores } = parseScoresFromFeedback(rawFeedback);
+        if (serverScores) {
+          feedback = String(rawFeedback).trim();
+          scores = serverScores;
+        } else {
+          const parsed = parseScoresFromFeedback(String(rawFeedback));
+          feedback = parsed.feedback;
+          scores = parsed.scores;
+        }
+      }
 
       dispatch({
         type: "FEEDBACK_RECEIVED",
@@ -475,6 +529,8 @@ export function useInterviewSession(): UseInterviewSession {
     // feedback → loading
     dispatch({ type: "NEXT_QUESTION" });
 
+    const activeConfig = configRef.current;
+
     try {
       const response = await fetch("/api/landit/interview", {
         method: "POST",
@@ -485,6 +541,11 @@ export function useInterviewSession(): UseInterviewSession {
           questionNumber: current.currentQuestionNumber + 1,
           totalQuestions: current.totalQuestions,
           conversationHistory: current.conversationHistory,
+          jobTitle: activeConfig?.jobTitle,
+          industry: activeConfig?.industry,
+          level: activeConfig?.level,
+          interviewType: activeConfig?.interviewType,
+          intakeContext: intakeContextRef.current ?? undefined,
         }),
       });
 
@@ -506,6 +567,63 @@ export function useInterviewSession(): UseInterviewSession {
     }
   }, []);
 
+  // ── saveSessionProgress: persist completed/early-ended session to DB ─────
+  const saveSessionProgress = useCallback(
+    async (durationSeconds: number, status: "completed" | "abandoned" = "completed") => {
+      const current = stateRef.current;
+      if (!current.sessionId || current.questionRecords.length === 0) return;
+
+      const scored = current.questionRecords.filter((r) => r.scores !== null);
+      const overallScore =
+        scored.length > 0
+          ? Math.round(
+              (scored.reduce(
+                (sum, r) =>
+                  sum +
+                  ((r.scores!.star +
+                    r.scores!.clarity +
+                    r.scores!.specificity +
+                    r.scores!.relevance) /
+                    4) *
+                    10,
+                0
+              ) /
+                scored.length) *
+                100
+            ) / 100
+          : null;
+
+      const subscores =
+        scored.length > 0
+          ? {
+              star: Math.round((scored.reduce((s, r) => s + r.scores!.star, 0) / scored.length) * 10) / 10,
+              clarity: Math.round((scored.reduce((s, r) => s + r.scores!.clarity, 0) / scored.length) * 10) / 10,
+              specificity: Math.round((scored.reduce((s, r) => s + r.scores!.specificity, 0) / scored.length) * 10) / 10,
+              relevance: Math.round((scored.reduce((s, r) => s + r.scores!.relevance, 0) / scored.length) * 10) / 10,
+            }
+          : null;
+
+      try {
+        await fetch("/api/landit/interview/session", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sessionId: current.sessionId,
+            status,
+            durationSeconds,
+            overallScore,
+            subscores,
+            records: current.questionRecords,
+            conversationHistory: current.conversationHistory,
+          }),
+        });
+      } catch {
+        // Non-fatal: results page still reads from sessionStorage
+      }
+    },
+    []
+  );
+
   // ── endSession: any → idle ────────────────────────────────────────────────
   const endSession = useCallback(() => {
     dispatch({ type: "END_SESSION" });
@@ -524,6 +642,7 @@ export function useInterviewSession(): UseInterviewSession {
   // ─── Exposed interface ────────────────────────────────────────────────────
   return {
     state: state.sessionState,
+    sessionId: state.sessionId,
     currentQuestion: state.currentQuestion,
     currentQuestionNumber: state.currentQuestionNumber,
     totalQuestions: state.totalQuestions,
@@ -539,5 +658,6 @@ export function useInterviewSession(): UseInterviewSession {
     endSession,
     setUserAnswer,
     addQuestionRecord,
+    saveSessionProgress,
   };
 }

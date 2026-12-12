@@ -158,14 +158,14 @@ export default function InterviewPrepPage() {
 
   // ─── Handle session complete (called by InterviewSessionActive on finish) ──────
   const handleSessionComplete = useCallback(
-    (summary?: { totalQuestions?: number; averageScore?: number; duration?: number; records?: HookQuestionRecord[] }) => {
+    (summary?: { totalQuestions?: number; averageScore?: number; duration?: number; records?: HookQuestionRecord[]; sessionId?: string | null }) => {
       const records = summary?.records ?? [];
       const resultsData = {
         jobTitle: jobTitle.trim(),
         industry: effectiveIndustry,
         sessionType: selectedType || "behavioral",
         records,
-        sessionId: null,
+        sessionId: summary?.sessionId ?? null,
       };
       sessionStorage.setItem("presenz_interview_results", JSON.stringify(resultsData));
       router.push("/dashboard/landit/interview/results");
@@ -194,7 +194,7 @@ export default function InterviewPrepPage() {
         intakeContext={intakeContext}  // Sprint R1: wire intake context for personalized questions
         onExit={handleExit}
         onComplete={handleSessionComplete}
-        onEndEarly={(records) => {
+        onEndEarly={(records, sessionId) => {
           if (records.length === 0) {
             handleExit();
             return;
@@ -204,7 +204,7 @@ export default function InterviewPrepPage() {
             industry: effectiveIndustry,
             sessionType: selectedType || "behavioral",
             records,
-            sessionId: null,
+            sessionId: sessionId ?? null,
           };
           sessionStorage.setItem("presenz_interview_results", JSON.stringify(resultsData));
           router.push("/dashboard/landit/interview/results");
@@ -312,6 +312,15 @@ export default function InterviewPrepPage() {
                 className="absolute right-4 top-1/2 -translate-y-1/2 text-edge pointer-events-none"
               />
             </div>
+            {selectedIndustry === "Other" && (
+              <input
+                type="text"
+                placeholder="Enter your industry"
+                value={customIndustry}
+                onChange={(e) => setCustomIndustry(e.target.value)}
+                className="mt-2 w-full bg-chamber/60 border border-edge/20 text-clean placeholder-edge/40 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-signal/60 transition-colors"
+              />
+            )}
           </div>
         </div>
 

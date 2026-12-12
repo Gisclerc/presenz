@@ -292,18 +292,30 @@ export default function InterviewResultsPage() {
   const aggregateScores =
     scoredRecords.length > 0
       ? {
-          starStructure: Math.round(
-            scoredRecords.reduce((s, r) => s + (r.scores?.star ?? 0), 0) / scoredRecords.length
-          ),
-          clarity: Math.round(
-            scoredRecords.reduce((s, r) => s + (r.scores?.clarity ?? 0), 0) / scoredRecords.length
-          ),
-          specificity: Math.round(
-            scoredRecords.reduce((s, r) => s + (r.scores?.specificity ?? 0), 0) / scoredRecords.length
-          ),
-          relevance: Math.round(
-            scoredRecords.reduce((s, r) => s + (r.scores?.relevance ?? 0), 0) / scoredRecords.length
-          ),
+          starStructure:
+            Math.round(
+              (scoredRecords.reduce((s, r) => s + (r.scores?.star ?? 0), 0) /
+                scoredRecords.length) *
+                10
+            ) / 10,
+          clarity:
+            Math.round(
+              (scoredRecords.reduce((s, r) => s + (r.scores?.clarity ?? 0), 0) /
+                scoredRecords.length) *
+                10
+            ) / 10,
+          specificity:
+            Math.round(
+              (scoredRecords.reduce((s, r) => s + (r.scores?.specificity ?? 0), 0) /
+                scoredRecords.length) *
+                10
+            ) / 10,
+          relevance:
+            Math.round(
+              (scoredRecords.reduce((s, r) => s + (r.scores?.relevance ?? 0), 0) /
+                scoredRecords.length) *
+                10
+            ) / 10,
         }
       : { starStructure: 0, clarity: 0, specificity: 0, relevance: 0 };
 

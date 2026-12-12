@@ -43,8 +43,8 @@ import { useMicInput } from "./useMicInput";
 export interface InterviewSessionActiveProps {
   config: InterviewConfig;
   onExit: () => void;
-  onComplete: (summary?: SessionSummary & { records?: QuestionRecord[] }) => void;
-  onEndEarly?: (records: QuestionRecord[]) => void;
+  onComplete: (summary?: SessionSummary & { records?: QuestionRecord[]; sessionId?: string | null }) => void;
+  onEndEarly?: (records: QuestionRecord[], sessionId?: string | null) => void;
   intakeContext?: Record<string, unknown> | null; // Sprint R1: personalization context from intake form
 }
 
@@ -288,21 +288,32 @@ export default function InterviewSessionActive({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // When session reaches complete, notify parent
+  // When session reaches complete, persist to DB and notify parent
   useEffect(() => {
     if (session.sessionComplete) {
-      const avgScore = session.scores
-        ? (session.scores.star +
-            session.scores.clarity +
-            session.scores.specificity +
-            session.scores.relevance) /
-          4
-        : 0;
-      onComplete({
-        totalQuestions: session.totalQuestions,
-        averageScore: avgScore,
-        duration: elapsedSeconds,
-        records: session.questionRecords,
+      const scoredRecords = session.questionRecords.filter((r) => r.scores !== null);
+      const avgScore =
+        scoredRecords.length > 0
+          ? scoredRecords.reduce(
+              (sum, r) =>
+                sum +
+                (r.scores!.star +
+                  r.scores!.clarity +
+                  r.scores!.specificity +
+                  r.scores!.relevance) /
+                  4,
+              0
+            ) / scoredRecords.length
+          : 0;
+
+      session.saveSessionProgress(elapsedSeconds, "completed").finally(() => {
+        onComplete({
+          totalQuestions: session.totalQuestions,
+          averageScore: avgScore,
+          duration: elapsedSeconds,
+          records: session.questionRecords,
+          sessionId: session.sessionId,
+        });
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -467,7 +478,7 @@ export default function InterviewSessionActive({
                   </div>
                 </div>
                 <button
-                  onClick={() => session.startSession(config)}
+                  onClick={() => session.startSession(config, intakeContext)}
                   className="mt-4 flex items-center gap-1.5 text-signal text-xs font-semibold hover:text-signal/80 transition-colors"
                 >
                   <RotateCcw size={12} /> Try again
@@ -705,7 +716,9 @@ export default function InterviewSessionActive({
           <button
             onClick={() => {
               if (session.questionRecords.length > 0 && onEndEarly) {
-                onEndEarly(session.questionRecords);
+                session.saveSessionProgress(elapsedSeconds, "completed").finally(() => {
+                  onEndEarly(session.questionRecords, session.sessionId);
+                });
               } else {
                 onExit();
               }

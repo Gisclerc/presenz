@@ -123,6 +123,7 @@ interface QuestionCardProps {
 }
 
 function QuestionCard({ question, index, isExpanded, onToggle }: QuestionCardProps) {
+  const [showFullAnswer, setShowFullAnswer] = useState(false);
   const avgScore =
     (question.scores.starStructure +
       question.scores.clarity +
@@ -182,12 +183,16 @@ function QuestionCard({ question, index, isExpanded, onToggle }: QuestionCardPro
               </span>
             </div>
             <div className="rounded-xl bg-obsidian/60 border border-edge/10 p-4">
-              <p className="text-edge/80 text-sm leading-relaxed line-clamp-4">
+              <p className={`text-edge/80 text-sm leading-relaxed whitespace-pre-wrap ${showFullAnswer ? "" : "line-clamp-4"}`}>
                 {question.userAnswer || "No answer recorded for this question."}
               </p>
               {question.userAnswer.length > 300 && (
-                <button className="mt-2 text-signal text-xs font-semibold hover:text-depth transition-colors">
-                  Show full answer
+                <button
+                  type="button"
+                  onClick={() => setShowFullAnswer((prev) => !prev)}
+                  className="mt-2 text-signal text-xs font-semibold hover:text-depth transition-colors"
+                >
+                  {showFullAnswer ? "Show less" : "Show full answer"}
                 </button>
               )}
             </div>
