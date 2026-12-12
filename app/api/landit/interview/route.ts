@@ -139,20 +139,48 @@ function getStructureCriterion(interviewType?: InterviewType): string {
   }
 }
 
+function isAcademicInterview(industry?: string, jobTitle?: string): boolean {
+  const combined = `${industry ?? ""} ${jobTitle ?? ""}`.toLowerCase();
+  return (
+    combined.includes("academic entrance") ||
+    combined.includes("admissions") ||
+    combined.includes("law school") ||
+    combined.includes("medical school") ||
+    combined.includes("high school") ||
+    combined.includes("undergraduate") ||
+    combined.includes("graduate school") ||
+    combined.includes("continuing education")
+  );
+}
+
 // ─── Action: start ────────────────────────────────────────────────────────────
 
 async function handleStart(payload: StartPayload) {
   const { jobTitle, industry, level, interviewType, totalQuestions, intakeContext } = payload;
 
   const contextPrefix = intakeContext ? buildLandItContext(intakeContext) : "";
+  const academic = isAcademicInterview(industry, jobTitle);
 
-  const systemPrompt = `${contextPrefix}You are an expert interview coach and hiring manager at a top ${industry} company.
+  const systemPrompt = academic
+    ? `${contextPrefix}You are an experienced admissions committee interviewer conducting an academic entrance interview (${industry}, format: ${level}) for an applicant targeting ${jobTitle}.
+Focus on ${interviewType === "technical" ? "academic depth, subject mastery, and analytical reasoning" : interviewType === "situational" ? "ethical dilemmas, MMI scenarios, and judgment" : "personal motivation, intellectual curiosity, resilience, and fit for the program"}.
+Keep each question clear, thoughtful, and under 3 sentences.
+Do NOT answer the question yourself. Ask only — no preamble, no explanation.`
+    : `${contextPrefix}You are an expert interview coach and hiring manager at a top ${industry} company.
 You are conducting a ${interviewType} interview for a ${level} ${jobTitle} candidate.
 Your job is to ask challenging, relevant interview questions one at a time.
 Keep each question clear, direct, and under 3 sentences.
 Do NOT answer the question yourself. Ask only — no preamble, no explanation.`;
 
-  const userMessage = `Generate question 1 of ${totalQuestions} for this ${interviewType} interview.
+  const userMessage = academic
+    ? `Generate admissions interview question 1 of ${totalQuestions}.
+Academic Level: ${industry}
+Target Program / School: ${jobTitle}
+Interview Format: ${level}
+Focus: ${interviewType}
+
+Output ONLY the interview question. No label, no numbering, no preamble.`
+    : `Generate question 1 of ${totalQuestions} for this ${interviewType} interview.
 Role: ${jobTitle}
 Industry: ${industry}
 Level: ${level}
@@ -347,7 +375,14 @@ async function handleNextQuestion(payload: NextQuestionPayload) {
     .map((t) => `${t.role === "user" ? "Candidate" : "Interviewer"}: ${t.content}`)
     .join("\n\n");
 
-  const systemPrompt = `${contextPrefix}You are an expert interview coach and hiring manager${industry ? ` in ${industry}` : ""} conducting a structured ${interviewType ?? "behavioral"} interview${jobTitle ? ` for a ${level ? `${level} ` : ""}${jobTitle}` : ""}.
+  const academic = isAcademicInterview(industry, jobTitle);
+
+  const systemPrompt = academic
+    ? `${contextPrefix}You are an experienced admissions committee interviewer conducting an academic entrance interview (${industry ?? "Academic Entrance"}${level ? `, format: ${level}` : ""}) for an applicant targeting ${jobTitle || "their target academic program"}.
+Generate the next admissions interview question. Build naturally on the conversation so far and probe a different dimension (e.g. academic readiness, ethical judgment, community contribution, resilience, or program fit) — don't repeat themes already covered.
+Keep the question clear, thoughtful, and under 3 sentences.
+Output ONLY the question — no label, no numbering, no preamble.`
+    : `${contextPrefix}You are an expert interview coach and hiring manager${industry ? ` in ${industry}` : ""} conducting a structured ${interviewType ?? "behavioral"} interview${jobTitle ? ` for a ${level ? `${level} ` : ""}${jobTitle}` : ""}.
 Generate the next interview question. Build naturally on the conversation so far while staying aligned with the target role, level, and interview type.
 Ask a different angle or competency — don't repeat themes already covered.
 Keep the question clear, direct, and under 3 sentences.

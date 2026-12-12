@@ -24,6 +24,52 @@ import type { QuestionRecord as HookQuestionRecord } from "@/components/sessions
 // Setup page data
 // ─────────────────────────────────────────────────────────────────────────────
 
+const academicLevels = [
+  "High School (Prep / Magnet / Private)",
+  "College / Undergraduate",
+  "Graduate School (Master's / PhD)",
+  "Law School (JD / LLM)",
+  "Medical School (MD / DO)",
+  "Business School (MBA)",
+  "Health Professions (Dental / Nursing / PA / Pharmacy)",
+  "Continuing Education / Certificate",
+  "Scholarship / Fellowship",
+  "Other",
+];
+
+const academicFormats = [
+  "Admissions / Personal Fit",
+  "Alumni Interview",
+  "Faculty / Research Panel",
+  "MMI (Multiple Mini Interview)",
+  "Scholarship / Honors",
+  "Transfer / Returning Student",
+];
+
+const academicSessionTypes = [
+  {
+    id: "behavioral" as const,
+    name: "Personal & Fit",
+    description: "Motivation, 'Why this school?', resilience, leadership, and community impact.",
+    duration: "20-30 min",
+    icon: "🎓",
+  },
+  {
+    id: "technical" as const,
+    name: "Academic & Subject",
+    description: "Academic depth, research, analytical reasoning, and field-specific questions.",
+    duration: "25-35 min",
+    icon: "📚",
+  },
+  {
+    id: "situational" as const,
+    name: "Ethical & MMI",
+    description: "Ethical dilemmas, MMI scenarios, teamwork, and judgment under pressure.",
+    duration: "20-25 min",
+    icon: "⚖️",
+  },
+];
+
 const industries = [
   "Technology / Software",
   "Finance / Banking",
@@ -35,7 +81,6 @@ const industries = [
   "Product Management",
   "Design / UX",
   "Data / Analytics",
-  "Academic / Admissions",
   "Other",
 ];
 
@@ -120,11 +165,27 @@ export default function InterviewPrepPage() {
   const router = useRouter();
 
   // ─── Setup state ───────────────────────────────────────────────────────────
+  const [interviewMode, setInterviewMode] = useState<"career" | "academic">("career");
   const [selectedIndustry, setSelectedIndustry] = useState("");
   const [customIndustry, setCustomIndustry] = useState("");
   const [selectedRole, setSelectedRole] = useState("");
   const [selectedType, setSelectedType] = useState<"behavioral" | "technical" | "situational" | "">("behavioral");
   const [jobTitle, setJobTitle] = useState("");
+
+  const isAcademic = interviewMode === "academic";
+  const activeDropdownOptions = isAcademic ? academicLevels : industries;
+  const activeLevelOptions = isAcademic ? academicFormats : roles;
+  const activeSessionTypes = isAcademic ? academicSessionTypes : sessionTypes;
+
+  const switchMode = (nextMode: "career" | "academic") => {
+    if (nextMode === interviewMode) return;
+    setInterviewMode(nextMode);
+    setSelectedIndustry("");
+    setCustomIndustry("");
+    setSelectedRole(nextMode === "academic" ? "Admissions / Personal Fit" : "");
+    setJobTitle("");
+    setPrefilledFromIntake(false);
+  };
 
   // ─── Page state ─────────────────────────────────────────────────────────────
   const [pageState, setPageState] = useState<PageState>("setup");
@@ -181,9 +242,10 @@ export default function InterviewPrepPage() {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       if (params.get("preset") === "academic") {
-        setJobTitle((prev) => prev || "Academic Entrance / Admissions Applicant");
-        setSelectedIndustry((prev) => prev || "Academic / Admissions");
-        setSelectedRole((prev) => prev || "Student / Internship");
+        setInterviewMode("academic");
+        setJobTitle((prev) => prev || "");
+        setSelectedIndustry((prev) => prev || "College / Undergraduate");
+        setSelectedRole((prev) => prev || "Admissions / Personal Fit");
         setSelectedType("behavioral");
         return;
       }
@@ -227,9 +289,21 @@ export default function InterviewPrepPage() {
   }, [isLoaded, userId, applyIntakePrefill]);
 
   const TOTAL_QUESTIONS = 5;
-  const effectiveIndustry = selectedIndustry === "Other" ? customIndustry.trim() : selectedIndustry;
+  const rawSelectedCategory = selectedIndustry === "Other" ? customIndustry.trim() : selectedIndustry;
+  const effectiveIndustry = isAcademic && rawSelectedCategory
+    ? `Academic Entrance — ${rawSelectedCategory}`
+    : rawSelectedCategory;
 
-  const canStart = selectedIndustry && selectedRole && jobTitle.trim() && (selectedIndustry !== "Other" || customIndustry.trim());
+  const effectiveJobTitle = isAcademic
+    ? jobTitle.trim() || `${rawSelectedCategory || "Academic"} Admissions Applicant`
+    : jobTitle.trim();
+
+  const canStart = Boolean(
+    selectedIndustry &&
+      selectedRole &&
+      (isAcademic || jobTitle.trim()) &&
+      (selectedIndustry !== "Other" || customIndustry.trim())
+  );
 
   // ─── Start Session ─────────────────────────────────────────────────────────
   // Use user's explicit selection — no silent auto-override
@@ -252,7 +326,7 @@ export default function InterviewPrepPage() {
     (summary?: { totalQuestions?: number; averageScore?: number; duration?: number; records?: HookQuestionRecord[]; sessionId?: string | null }) => {
       const records = summary?.records ?? [];
       const resultsData = {
-        jobTitle: jobTitle.trim(),
+        jobTitle: effectiveJobTitle,
         industry: effectiveIndustry,
         sessionType: selectedType || "behavioral",
         records,
@@ -261,7 +335,7 @@ export default function InterviewPrepPage() {
       sessionStorage.setItem("presenz_interview_results", JSON.stringify(resultsData));
       router.push("/dashboard/landit/interview/results");
     },
-    [jobTitle, effectiveIndustry, selectedType, router]
+    [effectiveJobTitle, effectiveIndustry, selectedType, router]
   );
 
   if (isLoaded && !userId) {
@@ -276,7 +350,7 @@ export default function InterviewPrepPage() {
     return (
       <InterviewSessionActive
         config={{
-          jobTitle: jobTitle.trim(),
+          jobTitle: effectiveJobTitle,
           industry: effectiveIndustry,
           level: selectedRole,
           interviewType: (selectedType || "behavioral") as "behavioral" | "technical" | "situational",
@@ -291,7 +365,7 @@ export default function InterviewPrepPage() {
             return;
           }
           const resultsData = {
-            jobTitle: jobTitle.trim(),
+            jobTitle: effectiveJobTitle,
             industry: effectiveIndustry,
             sessionType: selectedType || "behavioral",
             records,
@@ -353,40 +427,56 @@ export default function InterviewPrepPage() {
 
       <div className="mb-8">
         <span className="text-signal text-xs font-black uppercase tracking-widest block mb-2">
-          Recruitment
+          {isAcademic ? "Student Path · Admissions Prep" : "Recruitment"}
         </span>
-        <h1 className="text-3xl font-black text-clean mb-2">Mock Interview</h1>
-        <p className="text-edge text-sm">
-          AI-generated questions. Real-time feedback. Score on STAR structure,
-          clarity, and specificity. Practice until you&apos;re ready.
+        <h1 className="text-3xl font-black text-clean mb-2">
+          {isAcademic ? "Academic Entrance Interview" : "Mock Interview"}
+        </h1>
+        <p className="text-edge text-sm mb-5">
+          {isAcademic
+            ? "Practice for High School, College, Law School, Medical School, Graduate, or Continuing Education admissions interviews with instant AI coaching."
+            : "AI-generated questions. Real-time feedback. Score on STAR structure, clarity, and specificity. Practice until you're ready."}
         </p>
+
+        {/* Career vs Academic mode toggle */}
+        <div className="inline-flex p-1 rounded-xl bg-chamber/60 border border-edge/15">
+          <button
+            type="button"
+            onClick={() => switchMode("career")}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+              !isAcademic
+                ? "bg-signal text-white shadow"
+                : "text-edge hover:text-clean"
+            }`}
+          >
+            Career / Job Interview
+          </button>
+          <button
+            type="button"
+            onClick={() => switchMode("academic")}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+              isAcademic
+                ? "bg-signal text-white shadow"
+                : "text-edge hover:text-clean"
+            }`}
+          >
+            🎓 Academic Entrance
+          </button>
+        </div>
       </div>
 
       {/* Session setup */}
       <div className="space-y-5">
-        {prefilledFromIntake && (
+        {prefilledFromIntake && !isAcademic && (
           <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-signal/10 border border-signal/20 text-xs text-clean/85">
             <span>Pre-filled from your Recruitment profile — edit anytime below or start right away.</span>
           </div>
         )}
-        {/* Role info */}
+        {/* Primary fields */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-edge/70 text-xs font-semibold uppercase tracking-wider mb-2">
-              Target Role / Job Title
-            </label>
-            <input
-              type="text"
-              placeholder="e.g. Product Manager at Google"
-              value={jobTitle}
-              onChange={(e) => setJobTitle(e.target.value)}
-              className="w-full bg-chamber/60 border border-edge/20 text-clean placeholder-edge/40 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-signal/60 transition-colors"
-            />
-          </div>
-
-          <div>
-            <label className="block text-edge/70 text-xs font-semibold uppercase tracking-wider mb-2">
-              Industry
+              {isAcademic ? "Academic Level" : "Industry"}
             </label>
             <div className="relative">
               <select
@@ -395,11 +485,11 @@ export default function InterviewPrepPage() {
                 className="w-full bg-chamber/60 border border-edge/20 text-clean rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-signal/60 transition-colors appearance-none cursor-pointer"
               >
                 <option value="" disabled className="text-edge/40">
-                  Select industry
+                  {isAcademic ? "Select academic level" : "Select industry"}
                 </option>
-                {industries.map((ind) => (
-                  <option key={ind} value={ind} className="bg-chamber">
-                    {ind}
+                {activeDropdownOptions.map((opt) => (
+                  <option key={opt} value={opt} className="bg-chamber">
+                    {opt}
                   </option>
                 ))}
               </select>
@@ -411,24 +501,42 @@ export default function InterviewPrepPage() {
             {selectedIndustry === "Other" && (
               <input
                 type="text"
-                placeholder="Enter your industry"
+                placeholder={isAcademic ? "Enter your academic program or level" : "Enter your industry"}
                 value={customIndustry}
                 onChange={(e) => setCustomIndustry(e.target.value)}
                 className="mt-2 w-full bg-chamber/60 border border-edge/20 text-clean placeholder-edge/40 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-signal/60 transition-colors"
               />
             )}
           </div>
+
+          <div>
+            <label className="block text-edge/70 text-xs font-semibold uppercase tracking-wider mb-2">
+              {isAcademic ? "Target School / Program (Optional)" : "Target Role / Job Title"}
+            </label>
+            <input
+              type="text"
+              placeholder={
+                isAcademic
+                  ? "e.g. Biology at Michigan, JD at Georgetown, MD Program"
+                  : "e.g. Product Manager at Google"
+              }
+              value={jobTitle}
+              onChange={(e) => setJobTitle(e.target.value)}
+              className="w-full bg-chamber/60 border border-edge/20 text-clean placeholder-edge/40 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-signal/60 transition-colors"
+            />
+          </div>
         </div>
 
-        {/* Experience level */}
+        {/* Experience level / Admissions format */}
         <div>
           <label className="block text-edge/70 text-xs font-semibold uppercase tracking-wider mb-2">
-            Experience Level
+            {isAcademic ? "Admissions Interview Format" : "Experience Level"}
           </label>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            {roles.map((role) => (
+            {activeLevelOptions.map((role) => (
               <button
                 key={role}
+                type="button"
                 onClick={() => setSelectedRole(role)}
                 className={`px-3 py-2.5 rounded-xl border text-xs font-medium transition-all duration-200 text-left ${
                   selectedRole === role
@@ -445,12 +553,13 @@ export default function InterviewPrepPage() {
         {/* Session type */}
         <div>
           <label className="block text-edge/70 text-xs font-semibold uppercase tracking-wider mb-2">
-            Interview Type
+            {isAcademic ? "Question Focus" : "Interview Type"}
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {sessionTypes.map((type) => (
+            {activeSessionTypes.map((type) => (
               <button
                 key={type.id}
+                type="button"
                 onClick={() => setSelectedType(type.id)}
                 className={`p-4 rounded-xl border text-left transition-all duration-200 ${
                   selectedType === type.id
