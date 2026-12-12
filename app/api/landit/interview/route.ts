@@ -139,18 +139,148 @@ function getStructureCriterion(interviewType?: InterviewType): string {
   }
 }
 
-function isAcademicInterview(industry?: string, jobTitle?: string): boolean {
-  const combined = `${industry ?? ""} ${jobTitle ?? ""}`.toLowerCase();
+function isAcademicInterview(industry?: string, jobTitle?: string, level?: string): boolean {
+  const combined = `${industry ?? ""} ${jobTitle ?? ""} ${level ?? ""}`.toLowerCase();
   return (
     combined.includes("academic entrance") ||
     combined.includes("admissions") ||
     combined.includes("law school") ||
     combined.includes("medical school") ||
     combined.includes("high school") ||
+    combined.includes("middle school") ||
     combined.includes("undergraduate") ||
+    combined.includes("college") ||
     combined.includes("graduate school") ||
-    combined.includes("continuing education")
+    combined.includes("continuing education") ||
+    combined.includes("continuing ed") ||
+    combined.includes("scholarship")
   );
+}
+
+type AcademicTier = "foundation" | "undergraduate" | "applied" | "graduate_professional";
+
+interface AcademicCalibration {
+  tier: AcademicTier;
+  tierLabel: string;
+  interviewerRole: string;
+  knowledgeCeiling: string;
+  fieldOfStudyRule: string;
+  evaluationGuidance: string;
+}
+
+/**
+ * Deterministic 4-tier academic difficulty algorithm calibrated by
+ * Institution Type (`industry`) and Grade / Academic Level (`level`).
+ */
+function getAcademicCalibration(industry?: string, level?: string): AcademicCalibration {
+  const text = `${industry ?? ""} ${level ?? ""}`.toLowerCase();
+
+  // Tier 1: Middle School / High School admissions
+  if (
+    text.includes("middle school") ||
+    (text.includes("high school") && !text.includes("incoming college"))
+  ) {
+    return {
+      tier: "foundation",
+      tierLabel: "Tier 1 — Secondary / Prep School Applicant",
+      interviewerRole: "a warm, encouraging school admissions interviewer",
+      knowledgeCeiling:
+        "Keep language simple, friendly, and conversational (1-2 short sentences). Expect everyday school experiences, clubs, hobbies, teamwork, and curiosity — NEVER use technical jargon, college theory, or trick questions.",
+      fieldOfStudyRule:
+        "Treat any listed subject or interest purely as something they enjoy learning about — ask why they like it or about a class/activity, NEVER quiz them on advanced concepts.",
+      evaluationGuidance:
+        "Evaluate at a middle/high school student level: reward genuine enthusiasm, clear storytelling about classes/activities/hobbies, and personal reflection. Do NOT expect corporate KPIs, advanced jargon, or professional experience.",
+    };
+  }
+
+  // Tier 4: Graduate / Law / Medical / Health Professions
+  if (
+    text.includes("medical school") ||
+    text.includes("law school") ||
+    text.includes("graduate school") ||
+    text.includes("health professions") ||
+    text.includes("master's / phd") ||
+    text.includes("professional (law / med")
+  ) {
+    return {
+      tier: "graduate_professional",
+      tierLabel: "Tier 4 — Graduate / Professional School Applicant",
+      interviewerRole: "a thoughtful admissions committee interviewer",
+      knowledgeCeiling:
+        "Expect undergraduate-level academic readiness, exposure to shadowing/research/internships, and sound ethical reasoning — still ask fair, approachable applicant-level questions (not board exams or licensed-practitioner trivia).",
+      fieldOfStudyRule:
+        "Use their stated program or discipline to frame questions around motivation, preparation, ethics, or an experience they've already had — avoid obscure textbook trivia.",
+      evaluationGuidance:
+        "Evaluate at a graduate/professional applicant level: reward clear reasoning, self-awareness, thoughtful reflection on academic/clinical/research/work experiences, and program fit.",
+    };
+  }
+
+  // Tier 3: Continuing Education / Adult Learner / MBA
+  if (
+    text.includes("continuing education") ||
+    text.includes("continuing ed") ||
+    text.includes("adult learner") ||
+    text.includes("business school") ||
+    text.includes("mba")
+  ) {
+    return {
+      tier: "applied",
+      tierLabel: "Tier 3 — Continuing Education / Applied Program Applicant",
+      interviewerRole: "a supportive program admissions advisor",
+      knowledgeCeiling:
+        "Keep questions practical, respectful, and grounded in real-world goals, life/work experience, time management, and motivation to grow — avoid academic gatekeeping or abstract textbook quizzes.",
+      fieldOfStudyRule:
+        "Treat their stated field as a practical career or learning goal — ask what draws them to it, how they plan to apply it, and what experiences prepared them, NOT technical exam questions.",
+      evaluationGuidance:
+        "Evaluate at an applied/adult-learner level: reward clear goals, practical examples from work or life, realistic planning, and genuine motivation.",
+    };
+  }
+
+  // Tier 2 (Default for College / Undergraduate / Freshman / Transfer / Scholarship)
+  return {
+    tier: "undergraduate",
+    tierLabel: "Tier 2 — College / Undergraduate Applicant",
+    interviewerRole: "a friendly, conversational college admissions / alumni interviewer",
+    knowledgeCeiling:
+      "CRITICAL DIFFICULTY CAP: The applicant is a high school student or early undergrad who has NOT taken college-level major courses yet. Keep every question warm, plain-spoken, approachable, and 1-2 sentences long. NEVER quiz them on university-level theory, formulas, algorithms, advanced research methods, or industry jargon.",
+    fieldOfStudyRule:
+      "CRITICAL FIELD-OF-STUDY RULE: Treat the typed field of study (e.g. Biology, Computer Science, Finance, Psychology) strictly as an AREA OF CURIOSITY, NOT a technical exam. Ask what first sparked their interest, a high school class/project/everyday experience connected to it, or an accessible big-picture question any curious teenager can answer thoughtfully without specialized training.",
+    evaluationGuidance:
+      "Evaluate fairly for a college/undergraduate applicant: reward authenticity, clear personal stories from high school classes/clubs/jobs/projects, intellectual curiosity, and honest reflection. Do NOT penalize them for lacking corporate metrics, professional experience, or college-level technical terminology.",
+  };
+}
+
+/**
+ * Structured question progression arc so academic interviews start approachable
+ * (warm-up) and gently progress across dimensions without overwhelming Q1.
+ */
+function getAcademicQuestionStage(
+  questionNumber: number,
+  totalQuestions: number,
+  interviewType: InterviewType,
+  tier: AcademicTier
+): string {
+  if (questionNumber <= 1) {
+    return "STAGE 1 (Warm-Up — Easy & Approachable): Ask a welcoming opening question about what sparked their interest in their chosen field/path or what excites them most about taking this next step.";
+  }
+  if (questionNumber === 2) {
+    return "STAGE 2 (Personal Experience — Accessible): Ask about a meaningful class, project, club, job, or everyday challenge that shaped how they learn or work with others.";
+  }
+  if (questionNumber === 3) {
+    if (interviewType === "technical") {
+      return tier === "graduate_professional"
+        ? "STAGE 3 (Academic Curiosity & Reasoning — Moderate): Ask an engaging, fair question about a topic, problem, or trend in their field that fascinates them and how they think about it."
+        : "STAGE 3 (Accessible Subject Curiosity — Easy-to-Moderate, NO JARGON): Ask a down-to-earth, non-technical question connected to their stated interest (e.g., a real-world question they'd love to explore in college, or a time they figured out something tricky in a class or hobby) — ZERO textbook quizzing.";
+    }
+    if (interviewType === "situational") {
+      return "STAGE 3 (Everyday Judgment Scenario — Moderate): Present a realistic, relatable campus, classroom, or group-project dilemma (or light ethical choice for grad/med) and ask how they would handle it.";
+    }
+    return "STAGE 3 (Resilience & Growth — Moderate): Ask about a time something didn't go as planned — a tough class, setback, or disagreement — and what they learned from it.";
+  }
+  if (questionNumber >= totalQuestions) {
+    return "FINAL STAGE (Forward-Looking Closer — Warm & Reflective): Ask what they hope to explore, learn, or contribute once enrolled, or one thing they want the admissions committee to remember about them.";
+  }
+  return "STAGE 4 (Community & Contribution — Moderate): Ask how they like to get involved in a community, collaborate with peers from different backgrounds, or balance their interests and responsibilities.";
 }
 
 // ─── Action: start ────────────────────────────────────────────────────────────
@@ -159,28 +289,43 @@ async function handleStart(payload: StartPayload) {
   const { jobTitle, industry, level, interviewType, totalQuestions, intakeContext } = payload;
 
   const contextPrefix = intakeContext ? buildLandItContext(intakeContext) : "";
-  const academic = isAcademicInterview(industry, jobTitle);
+  const academic = isAcademicInterview(industry, jobTitle, level);
+  const calibration = academic ? getAcademicCalibration(industry, level) : null;
+  const stageInstruction =
+    academic && calibration
+      ? getAcademicQuestionStage(1, totalQuestions, interviewType, calibration.tier)
+      : "";
 
-  const systemPrompt = academic
-    ? `${contextPrefix}You are an experienced admissions committee interviewer conducting an academic entrance interview (${industry}, format: ${level}) for an applicant targeting ${jobTitle}.
-Focus on ${interviewType === "technical" ? "academic depth, subject mastery, and analytical reasoning" : interviewType === "situational" ? "ethical dilemmas, MMI scenarios, and judgment" : "personal motivation, intellectual curiosity, resilience, and fit for the program"}.
-Keep each question clear, thoughtful, and under 3 sentences.
-Do NOT answer the question yourself. Ask only — no preamble, no explanation.`
-    : `${contextPrefix}You are an expert interview coach and hiring manager at a top ${industry} company.
+  const systemPrompt =
+    academic && calibration
+      ? `${contextPrefix}You are ${calibration.interviewerRole} conducting an academic entrance interview.
+Calibration: ${calibration.tierLabel}
+Institution Type: ${industry}
+Applicant Grade / Level: ${level}
+Stated Field / School Interest: ${jobTitle}
+
+DIFFICULTY & TONE RULES:
+- ${calibration.knowledgeCeiling}
+- ${calibration.fieldOfStudyRule}
+- ${stageInstruction}
+- Ask ONE clear, natural, conversational question (1-2 sentences max). No multi-part compound interrogation.
+- Do NOT answer the question yourself. Output ONLY the question — no preamble, no label, no numbering.`
+      : `${contextPrefix}You are an expert interview coach and hiring manager at a top ${industry} company.
 You are conducting a ${interviewType} interview for a ${level} ${jobTitle} candidate.
 Your job is to ask challenging, relevant interview questions one at a time.
 Keep each question clear, direct, and under 3 sentences.
 Do NOT answer the question yourself. Ask only — no preamble, no explanation.`;
 
-  const userMessage = academic
-    ? `Generate admissions interview question 1 of ${totalQuestions}.
-Academic Level: ${industry}
-Target Program / School: ${jobTitle}
-Interview Format: ${level}
+  const userMessage =
+    academic && calibration
+      ? `Generate question 1 of ${totalQuestions} following ${stageInstruction}.
+Institution Type: ${industry}
+Grade / Level: ${level}
+Field / Program Interest: ${jobTitle}
 Focus: ${interviewType}
 
-Output ONLY the interview question. No label, no numbering, no preamble.`
-    : `Generate question 1 of ${totalQuestions} for this ${interviewType} interview.
+Output ONLY the single, approachable interview question. No label, no numbering, no preamble.`
+      : `Generate question 1 of ${totalQuestions} for this ${interviewType} interview.
 Role: ${jobTitle}
 Industry: ${industry}
 Level: ${level}
@@ -259,10 +404,13 @@ async function handleEvaluate(payload: EvaluatePayload) {
   } = payload;
 
   const contextPrefix = intakeContext ? buildLandItContext(intakeContext) : "";
+  const academic = isAcademicInterview(industry, jobTitle, level);
+  const calibration = academic ? getAcademicCalibration(industry, level) : null;
+
   const roleContext = [
-    jobTitle ? `Target Role: ${jobTitle}` : null,
-    industry ? `Industry: ${industry}` : null,
-    level ? `Experience Level: ${level}` : null,
+    jobTitle ? `${academic ? "Target School / Field" : "Target Role"}: ${jobTitle}` : null,
+    industry ? `${academic ? "Institution Type" : "Industry"}: ${industry}` : null,
+    level ? `${academic ? "Grade / Level" : "Experience Level"}: ${level}` : null,
     interviewType ? `Interview Type: ${interviewType}` : null,
   ]
     .filter(Boolean)
@@ -270,23 +418,23 @@ async function handleEvaluate(payload: EvaluatePayload) {
 
   const structureCriterion = getStructureCriterion(interviewType);
 
-  const systemPrompt = `${contextPrefix}You are a rigorous, fair, expert interview coach evaluating a candidate's response.
-${roleContext ? `Interview Context: ${roleContext}\n` : ""}
+  const systemPrompt = `${contextPrefix}You are a rigorous, fair, expert ${academic ? "academic admissions" : "interview"} coach evaluating a candidate's response.
+${roleContext ? `Interview Context: ${roleContext}\n` : ""}${calibration ? `Level Calibration (${calibration.tierLabel}): ${calibration.evaluationGuidance}\n` : ""}
 Return ONLY a valid JSON object matching the schema with your feedback and strictly calibrated 0-10 integer scores.
 
 Scoring Criteria:
 - ${structureCriterion}
 - clarity: How coherent, well-paced, and easy to follow the response was.
-- specificity: How concrete, example-driven, and outcome-oriented the answer was (penalize vague claims or missing metrics/details).
-- relevance: How directly and completely the answer addressed the exact question asked for this role and level.
+- specificity: ${academic ? "How concrete, authentic, and example-driven the answer was using personal stories, classes, projects, or reflections appropriate for their grade level." : "How concrete, example-driven, and outcome-oriented the answer was (penalize vague claims or missing metrics/details)."}
+- relevance: How directly and completely the answer addressed the exact question asked for this ${academic ? "academic level and program" : "role and level"}.
 
 STRICT CALIBRATION RUBRIC (use the FULL 0-10 scale — do NOT default to 7):
 - 0-1: Non-answer, gibberish, off-topic, refusal ("I don't know"), or <10 words with no substance.
 - 2-3: Extremely weak or vague; misses the question, lacks structure, no concrete example or action.
 - 4-5: Below bar; touches the topic but stays generic, rambles, or omits actions/results.
-- 6-7: Solid/adequate; answers the question with some structure and context, but misses sharp metrics, depth, or clear personal ownership.
-- 8-9: Strong; clear structure, concrete personal actions, measurable impact, and well-calibrated to the target level.
-- 10: Exceptional; crisp, compelling, specific, measurable, and directly tailored to the role with zero fluff.
+- 6-7: Solid/adequate; answers the question with some structure and context, but could add clearer personal details or reflection.
+- 8-9: Strong; clear structure, authentic personal examples, concrete reflection/outcome, and well-calibrated to the applicant's level.
+- 10: Exceptional; crisp, compelling, genuine, specific, and directly tailored to the question with zero fluff.
 
 Score each dimension independently (it is normal for e.g. relevance to be 8 while specificity is 4).
 Keep feedback under 150 words, direct, encouraging yet honest, and grounded in what the candidate actually wrote.`;
@@ -375,14 +523,34 @@ async function handleNextQuestion(payload: NextQuestionPayload) {
     .map((t) => `${t.role === "user" ? "Candidate" : "Interviewer"}: ${t.content}`)
     .join("\n\n");
 
-  const academic = isAcademicInterview(industry, jobTitle);
+  const academic = isAcademicInterview(industry, jobTitle, level);
+  const calibration = academic ? getAcademicCalibration(industry, level) : null;
+  const stageInstruction =
+    academic && calibration
+      ? getAcademicQuestionStage(
+          questionNumber,
+          totalQuestions,
+          interviewType ?? "behavioral",
+          calibration.tier
+        )
+      : "";
 
-  const systemPrompt = academic
-    ? `${contextPrefix}You are an experienced admissions committee interviewer conducting an academic entrance interview (${industry ?? "Academic Entrance"}${level ? `, format: ${level}` : ""}) for an applicant targeting ${jobTitle || "their target academic program"}.
-Generate the next admissions interview question. Build naturally on the conversation so far and probe a different dimension (e.g. academic readiness, ethical judgment, community contribution, resilience, or program fit) — don't repeat themes already covered.
-Keep the question clear, thoughtful, and under 3 sentences.
-Output ONLY the question — no label, no numbering, no preamble.`
-    : `${contextPrefix}You are an expert interview coach and hiring manager${industry ? ` in ${industry}` : ""} conducting a structured ${interviewType ?? "behavioral"} interview${jobTitle ? ` for a ${level ? `${level} ` : ""}${jobTitle}` : ""}.
+  const systemPrompt =
+    academic && calibration
+      ? `${contextPrefix}You are ${calibration.interviewerRole} conducting an academic entrance interview.
+Calibration: ${calibration.tierLabel}
+Institution Type: ${industry ?? "Academic Entrance"}
+Applicant Grade / Level: ${level ?? "Undergraduate"}
+Stated Field / School Interest: ${jobTitle || "their target academic program"}
+
+DIFFICULTY & PROGRESSION RULES:
+- ${calibration.knowledgeCeiling}
+- ${calibration.fieldOfStudyRule}
+- ${stageInstruction}
+- Build naturally on the conversation so far without repeating themes already covered.
+- Ask ONE clear, conversational question (1-2 sentences max). Avoid intimidating jargon or multi-part interrogation.
+- Output ONLY the question — no label, no numbering, no preamble.`
+      : `${contextPrefix}You are an expert interview coach and hiring manager${industry ? ` in ${industry}` : ""} conducting a structured ${interviewType ?? "behavioral"} interview${jobTitle ? ` for a ${level ? `${level} ` : ""}${jobTitle}` : ""}.
 Generate the next interview question. Build naturally on the conversation so far while staying aligned with the target role, level, and interview type.
 Ask a different angle or competency — don't repeat themes already covered.
 Keep the question clear, direct, and under 3 sentences.

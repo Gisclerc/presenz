@@ -58,7 +58,7 @@ const academicSessionTypes = [
   {
     id: "technical" as const,
     name: "Academic & Subject",
-    description: "Academic depth, research, analytical reasoning, and field-specific questions.",
+    description: "Curiosity in your chosen field, how you learn tough subjects, and big-picture ideas.",
     duration: "25-35 min",
     icon: "📚",
   },
