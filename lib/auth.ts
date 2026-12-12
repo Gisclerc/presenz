@@ -50,6 +50,13 @@ export const auth = betterAuth({
   // Base URL for OAuth redirects and email links
   baseURL: process.env.BETTER_AUTH_URL || "https://presenz.tech",
 
+  // Allow both apex and www production domains
+  trustedOrigins: [
+    "https://presenz.tech",
+    "https://www.presenz.tech",
+    ...(process.env.BETTER_AUTH_URL ? [process.env.BETTER_AUTH_URL] : []),
+  ],
+
   // Secret for signing sessions and tokens
   secret: process.env.BETTER_AUTH_SECRET,
 
@@ -60,18 +67,17 @@ export const auth = betterAuth({
     requireEmailVerification: false, // Set to true when email sending is configured
   },
 
-  // Social providers
-  socialProviders: {
-    google: {
-      clientId: process.env.GOOGLE_CLIENT_ID!,
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
-    },
-    // LinkedIn can be added here in a future sprint:
-    // linkedin: {
-    //   clientId: process.env.LINKEDIN_CLIENT_ID!,
-    //   clientSecret: process.env.LINKEDIN_CLIENT_SECRET!,
-    // },
-  },
+  // Social providers (enabled only when credentials are configured)
+  ...(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
+    ? {
+        socialProviders: {
+          google: {
+            clientId: process.env.GOOGLE_CLIENT_ID,
+            clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+          },
+        },
+      }
+    : {}),
 
   // Session configuration
   session: {
