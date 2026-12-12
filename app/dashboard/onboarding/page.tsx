@@ -231,14 +231,19 @@ export default function OnboardingPage() {
 
   // ─── Save individual ─────────────────────────────────────────────────────
 
-  const saveIndividualOnboarding = async () => {
+  const saveIndividualOnboarding = async (overrides?: {
+    primary_goal?: string;
+    active_modules?: string[];
+    redirectTo?: string;
+  }) => {
     setSaving(true);
+    const targetUrl = overrides?.redirectTo || "/dashboard";
     try {
       const profileData = {
         full_name: answers.full_name,
         role: answers.role,
-        primary_goal: selectedGoal || answers.primary_goal,
-        active_modules: answers.active_modules,
+        primary_goal: overrides?.primary_goal || selectedGoal || answers.primary_goal,
+        active_modules: overrides?.active_modules || answers.active_modules,
         account_type: "individual",
         onboarding_complete: true,
       };
@@ -250,10 +255,10 @@ export default function OnboardingPage() {
       });
 
       localStorage.setItem("presenz_onboarding", JSON.stringify(profileData));
-      router.push("/dashboard");
+      router.push(targetUrl);
     } catch (err) {
       console.error("Failed to save onboarding:", err);
-      router.push("/dashboard");
+      router.push(targetUrl);
     } finally {
       setSaving(false);
     }
@@ -309,6 +314,16 @@ export default function OnboardingPage() {
 
     // Individual flow
     if (currentStep === 1) {
+      if (selectedGoal === "academic_entrance") {
+        // Skip module activation screen and go straight to Academic Institution & Grade Level setup
+        await saveIndividualOnboarding({
+          primary_goal: "academic_entrance",
+          active_modules: ["landit", "orate", "c3st"],
+          redirectTo: "/dashboard/landit/interview?preset=academic",
+        });
+        return;
+      }
+
       const goalToModules: Record<string, string[]> = {
         academic_entrance: ["c3st", "landit"],
         get_hired: ["landit"],
@@ -617,8 +632,18 @@ export default function OnboardingPage() {
             ).map((opt) => (
               <button
                 key={opt.value}
-                onClick={() => setSelectedGoal(opt.value)}
-                className={`p-5 rounded-xl border text-left transition-all duration-200 ${
+                disabled={saving}
+                onClick={() => {
+                  setSelectedGoal(opt.value);
+                  if (opt.value === "academic_entrance") {
+                    void saveIndividualOnboarding({
+                      primary_goal: "academic_entrance",
+                      active_modules: ["landit", "orate", "c3st"],
+                      redirectTo: "/dashboard/landit/interview?preset=academic",
+                    });
+                  }
+                }}
+                className={`p-5 rounded-xl border text-left transition-all duration-200 disabled:opacity-60 ${
                   opt.value === "academic_entrance" ? "sm:col-span-2" : ""
                 } ${
                   selectedGoal === opt.value

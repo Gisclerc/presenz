@@ -24,8 +24,8 @@ import type { QuestionRecord as HookQuestionRecord } from "@/components/sessions
 // Setup page data
 // ─────────────────────────────────────────────────────────────────────────────
 
-const academicLevels = [
-  "High School (Prep / Magnet / Private)",
+const academicInstitutions = [
+  "High School (Private / Prep / Magnet)",
   "College / Undergraduate",
   "Graduate School (Master's / PhD)",
   "Law School (JD / LLM)",
@@ -37,13 +37,14 @@ const academicLevels = [
   "Other",
 ];
 
-const academicFormats = [
-  "Admissions / Personal Fit",
-  "Alumni Interview",
-  "Faculty / Research Panel",
-  "MMI (Multiple Mini Interview)",
-  "Scholarship / Honors",
-  "Transfer / Returning Student",
+const academicGradeLevels = [
+  "Middle School (Grades 6–8)",
+  "High School (Grades 9–12)",
+  "Incoming College Freshman",
+  "College Undergrad / Transfer",
+  "Graduate (Master's / PhD)",
+  "Professional (Law / Med / MBA)",
+  "Continuing Ed / Adult Learner",
 ];
 
 const academicSessionTypes = [
@@ -173,8 +174,8 @@ export default function InterviewPrepPage() {
   const [jobTitle, setJobTitle] = useState("");
 
   const isAcademic = interviewMode === "academic";
-  const activeDropdownOptions = isAcademic ? academicLevels : industries;
-  const activeLevelOptions = isAcademic ? academicFormats : roles;
+  const activeDropdownOptions = isAcademic ? academicInstitutions : industries;
+  const activeLevelOptions = isAcademic ? academicGradeLevels : roles;
   const activeSessionTypes = isAcademic ? academicSessionTypes : sessionTypes;
 
   const switchMode = (nextMode: "career" | "academic") => {
@@ -182,7 +183,7 @@ export default function InterviewPrepPage() {
     setInterviewMode(nextMode);
     setSelectedIndustry("");
     setCustomIndustry("");
-    setSelectedRole(nextMode === "academic" ? "Admissions / Personal Fit" : "");
+    setSelectedRole("");
     setJobTitle("");
     setPrefilledFromIntake(false);
   };
@@ -243,9 +244,9 @@ export default function InterviewPrepPage() {
       const params = new URLSearchParams(window.location.search);
       if (params.get("preset") === "academic") {
         setInterviewMode("academic");
-        setJobTitle((prev) => prev || "");
-        setSelectedIndustry((prev) => prev || "College / Undergraduate");
-        setSelectedRole((prev) => prev || "Admissions / Personal Fit");
+        setJobTitle("");
+        setSelectedIndustry("");
+        setSelectedRole("");
         setSelectedType("behavioral");
         return;
       }
@@ -476,7 +477,7 @@ export default function InterviewPrepPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-edge/70 text-xs font-semibold uppercase tracking-wider mb-2">
-              {isAcademic ? "Academic Level" : "Industry"}
+              {isAcademic ? "Institution Type" : "Industry"}
             </label>
             <div className="relative">
               <select
@@ -485,7 +486,7 @@ export default function InterviewPrepPage() {
                 className="w-full bg-chamber/60 border border-edge/20 text-clean rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-signal/60 transition-colors appearance-none cursor-pointer"
               >
                 <option value="" disabled className="text-edge/40">
-                  {isAcademic ? "Select academic level" : "Select industry"}
+                  {isAcademic ? "Select institution type" : "Select industry"}
                 </option>
                 {activeDropdownOptions.map((opt) => (
                   <option key={opt} value={opt} className="bg-chamber">
@@ -501,7 +502,7 @@ export default function InterviewPrepPage() {
             {selectedIndustry === "Other" && (
               <input
                 type="text"
-                placeholder={isAcademic ? "Enter your academic program or level" : "Enter your industry"}
+                placeholder={isAcademic ? "Enter your institution type" : "Enter your industry"}
                 value={customIndustry}
                 onChange={(e) => setCustomIndustry(e.target.value)}
                 className="mt-2 w-full bg-chamber/60 border border-edge/20 text-clean placeholder-edge/40 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-signal/60 transition-colors"
@@ -527,10 +528,10 @@ export default function InterviewPrepPage() {
           </div>
         </div>
 
-        {/* Experience level / Admissions format */}
+        {/* Experience level / Grade level */}
         <div>
           <label className="block text-edge/70 text-xs font-semibold uppercase tracking-wider mb-2">
-            {isAcademic ? "Admissions Interview Format" : "Experience Level"}
+            {isAcademic ? "Grade / Academic Level" : "Experience Level"}
           </label>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {activeLevelOptions.map((role) => (
