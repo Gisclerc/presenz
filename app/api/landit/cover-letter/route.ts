@@ -1,7 +1,7 @@
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
+import { generateGeminiText, isGeminiConfigured } from "@/lib/gemini";
 
 export async function POST(req: NextRequest) {
   try {
@@ -21,15 +21,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const apiKey = process.env.ANTHROPIC_API_KEY;
-    if (!apiKey || apiKey === "[SENSITIVE]") {
+    if (!isGeminiConfigured()) {
       return NextResponse.json(
         { error: "AI service not configured" },
         { status: 503 }
       );
     }
-
-    const client = new Anthropic({ apiKey });
 
     const prompt = `You are an expert career coach and professional writer at Presenz, the human performance readiness platform. 
     
@@ -51,14 +48,11 @@ Requirements:
 
 Write the cover letter only — no preamble, no explanation.`;
 
-    const message = await client.messages.create({
-      model: process.env.CLAUDE_MODEL || "claude-3-5-sonnet-20241022",
-      max_tokens: 1024,
+    const coverLetter = await generateGeminiText({
       messages: [{ role: "user", content: prompt }],
+      maxTokens: 1024,
+      timeoutMs: 25000,
     });
-
-    const coverLetter =
-      message.content[0].type === "text" ? message.content[0].text : "";
 
     return NextResponse.json({ coverLetter });
   } catch (err) {

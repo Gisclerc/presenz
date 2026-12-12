@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
-import Anthropic from "@anthropic-ai/sdk";
+import { generateGeminiText, parseGeminiJson } from "@/lib/gemini";
 import { pool } from "@/lib/db";
 import { buildOrateContext, type OrateIntakeData } from "@/lib/intake-context";
 
@@ -11,7 +11,7 @@ export const maxDuration = 60;
 // POST /api/orate/analyze
 //
 // Accepts: { transcript, drillType, topic, duration, targetAudience }
-// Returns: full speech coaching analysis from Claude
+// Returns: full speech coaching analysis from Gemini
 // Saves:   presenz_sessions + presenz_speech_metrics
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -141,11 +141,7 @@ export async function POST(req: NextRequest) {
   const pacingVerdict = wpm > 0 ? getPacingVerdict(wpm) : "ideal";
   const fillerData = countFillers(transcript);
 
-  // ─── Claude analysis ───────────────────────────────────────────────────────
-  const anthropic = new Anthropic({
-    apiKey: process.env.ANTHROPIC_API_KEY!,
-  });
-
+  // ─── Gemini analysis ───────────────────────────────────────────────────────
   const systemPrompt = `${intakePrefix}You are an expert public speaking coach with 20+ years of experience coaching executives, TEDx speakers, and professionals. Analyze speech transcripts and provide detailed, actionable feedback. Be encouraging but honest. Focus on what will make the biggest difference to this speaker's confidence and impact. Always return valid JSON matching the exact schema requested.`;
 
   const userPrompt = `Analyze this speech transcript and provide coaching feedback.
@@ -191,7 +187,7 @@ Scoring guidelines:
 
 For context: ${drillType === "Investor Pitch" ? "This is a pitch context — structure and presence matter most." : drillType === "Conference Talk" ? "This is a conference talk — clarity and engagement are paramount." : drillType === "Interview Answer" ? "This is an interview answer — STAR structure and specificity matter." : "Focus on overall effectiveness for the target audience."}`;
 
-  let claudeAnalysis: {
+  let aiAnalysis: {
     clarityScore: number;
     structureScore: number;
     presenceScore: number;
@@ -204,46 +200,24 @@ For context: ${drillType === "Investor Pitch" ? "This is a pitch context — str
   };
 
   try {
-    // AbortController with 20s timeout — prevents Vercel timeout on slow Claude responses
-    const claudeController = new AbortController();
-    const claudeTimeout = setTimeout(() => claudeController.abort(), 20000);
-
-    let message;
-    try {
-      message = await anthropic.messages.create({
-      model: process.env.CLAUDE_MODEL || "claude-sonnet-4-6",
-      max_tokens: 1024,
+    const rawText = await generateGeminiText({
+      system: systemPrompt,
       messages: [
         {
           role: "user",
           content: userPrompt,
         },
       ],
-      system: systemPrompt,
-      // @ts-expect-error — Anthropic SDK passes signal through fetch options
-      signal: claudeController.signal,
-      });
-    } finally {
-      clearTimeout(claudeTimeout);
-    }
+      maxTokens: 1024,
+      jsonMode: true,
+      timeoutMs: 25000,
+    });
 
-    const rawContent = message.content[0];
-    if (rawContent.type !== "text") {
-      throw new Error("Unexpected response type from Claude");
-    }
-
-    // Parse JSON — strip any markdown fencing
-    const jsonText = rawContent.text
-      .replace(/^```json\s*/i, "")
-      .replace(/^```\s*/i, "")
-      .replace(/\s*```$/i, "")
-      .trim();
-
-    claudeAnalysis = JSON.parse(jsonText);
+    aiAnalysis = parseGeminiJson<typeof aiAnalysis>(rawText);
   } catch (err) {
-    console.error("[orate/analyze] Claude analysis failed:", err);
-    // Fallback scoring if Claude fails
-    claudeAnalysis = {
+    console.error("[orate/analyze] Gemini analysis failed:", err);
+    // Fallback scoring if Gemini fails
+    aiAnalysis = {
       clarityScore: 70,
       structureScore: 65,
       presenceScore: 70,
@@ -264,9 +238,9 @@ For context: ${drillType === "Investor Pitch" ? "This is a pitch context — str
 
   try {
     const subscores = {
-      clarity: claudeAnalysis.clarityScore,
-      structure: claudeAnalysis.structureScore,
-      presence: claudeAnalysis.presenceScore,
+      clarity: aiAnalysis.clarityScore,
+      structure: aiAnalysis.structureScore,
+      presence: aiAnalysis.presenceScore,
       pacing: (() => {
         if (wpm === 0) return 100; // No timing data — skip pacing score
         if (pacingVerdict === "ideal") return 100;
@@ -278,7 +252,7 @@ For context: ${drillType === "Investor Pitch" ? "This is a pitch context — str
     };
 
     const aiFeedback = {
-      ...claudeAnalysis,
+      ...aiAnalysis,
       fillerData: fillerData.breakdown,
       fillerTotal: fillerData.total,
       wpm,
@@ -295,7 +269,7 @@ For context: ${drillType === "Investor Pitch" ? "This is a pitch context — str
        RETURNING id`,
       [
         userId,
-        claudeAnalysis.overallScore,
+        aiAnalysis.overallScore,
         JSON.stringify(subscores),
         JSON.stringify(aiFeedback),
         transcript,
@@ -323,7 +297,7 @@ For context: ${drillType === "Investor Pitch" ? "This is a pitch context — str
             duration ? duration * 1000 : null,
             wpm,
             pacingVerdict,
-            claudeAnalysis.clarityScore,
+            aiAnalysis.clarityScore,
           ]
         );
       } catch (metricsErr) {
@@ -345,20 +319,20 @@ For context: ${drillType === "Investor Pitch" ? "This is a pitch context — str
           return ((prev * (n - 1)) + curr) / n;
         };
 
-        const newOverallAvg = prevAvg("avg_overall_score", claudeAnalysis.overallScore);
-        const newClarityAvg = prevAvg("avg_clarity_score", claudeAnalysis.clarityScore);
-        const newStructureAvg = prevAvg("avg_structure_score", claudeAnalysis.structureScore);
-        const newPresenceAvg = prevAvg("avg_presence_score", claudeAnalysis.presenceScore);
+        const newOverallAvg = prevAvg("avg_overall_score", aiAnalysis.overallScore);
+        const newClarityAvg = prevAvg("avg_clarity_score", aiAnalysis.clarityScore);
+        const newStructureAvg = prevAvg("avg_structure_score", aiAnalysis.structureScore);
+        const newPresenceAvg = prevAvg("avg_presence_score", aiAnalysis.presenceScore);
         const pacingScore = subscores.pacing;
         const newPacingAvg = prevAvg("avg_pacing_score", pacingScore);
         const newFillerAvg = prevAvg("avg_filler_count", fillerData.total);
         const newWpmAvg = wpm > 0 ? prevAvg("avg_wpm", wpm) : (existing?.avg_wpm ?? 0);
-        const newBestScore = Math.max(existing?.best_overall_score ?? 0, claudeAnalysis.overallScore);
+        const newBestScore = Math.max(existing?.best_overall_score ?? 0, aiAnalysis.overallScore);
 
         // Best scores by drill
         const existingBestByDrill = (existing?.best_scores_by_drill as Record<string, number>) ?? {};
         if (drillType) {
-          existingBestByDrill[drillType] = Math.max(existingBestByDrill[drillType] ?? 0, claudeAnalysis.overallScore);
+          existingBestByDrill[drillType] = Math.max(existingBestByDrill[drillType] ?? 0, aiAnalysis.overallScore);
         }
 
         // Total practice time
@@ -462,16 +436,16 @@ For context: ${drillType === "Investor Pitch" ? "This is a pitch context — str
     pacingVerdict,
     fillerCount: fillerData.total,
     fillerBreakdown: fillerData.breakdown,
-    // Claude scores
-    clarityScore: claudeAnalysis.clarityScore,
-    structureScore: claudeAnalysis.structureScore,
-    presenceScore: claudeAnalysis.presenceScore,
-    overallScore: claudeAnalysis.overallScore,
-    // Claude coaching
-    recommendations: claudeAnalysis.recommendations,
-    whatWentWell: claudeAnalysis.whatWentWell,
-    structureAnalysis: claudeAnalysis.structureAnalysis,
-    pacingNote: claudeAnalysis.pacingNote,
-    fillerNote: claudeAnalysis.fillerNote,
+    // AI scores
+    clarityScore: aiAnalysis.clarityScore,
+    structureScore: aiAnalysis.structureScore,
+    presenceScore: aiAnalysis.presenceScore,
+    overallScore: aiAnalysis.overallScore,
+    // AI coaching
+    recommendations: aiAnalysis.recommendations,
+    whatWentWell: aiAnalysis.whatWentWell,
+    structureAnalysis: aiAnalysis.structureAnalysis,
+    pacingNote: aiAnalysis.pacingNote,
+    fillerNote: aiAnalysis.fillerNote,
   });
 }

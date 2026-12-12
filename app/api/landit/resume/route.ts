@@ -9,12 +9,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { pool } from "@/lib/db";
-import Anthropic from "@anthropic-ai/sdk";
+import {
+  generateGeminiText,
+  isGeminiConfigured,
+  parseGeminiJson,
+} from "@/lib/gemini";
 import { PDFParse } from "pdf-parse";
 import mammoth from "mammoth";
 
 const BUCKET = "presenz-resumes"; // TODO: migrate to local/S3 storage
-const MODEL = process.env.CLAUDE_MODEL || "claude-sonnet-4-6";
 
 // ── Text extraction ────────────────────────────────────────────────
 
@@ -41,7 +44,7 @@ async function extractResumeText(buffer: Buffer, filename: string, mimeType: str
   }
 }
 
-// ── Claude analysis ────────────────────────────────────────────────
+// ── Gemini analysis ────────────────────────────────────────────────
 
 interface ResumeAnalysis {
   ats_score: number;
@@ -51,17 +54,24 @@ interface ResumeAnalysis {
   overall_feedback: string;
 }
 
-async function analyzeResumeWithClaude(resumeText: string): Promise<ResumeAnalysis> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey || apiKey === "[SENSITIVE]") {
+const RESUME_ANALYSIS_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    ats_score: { type: "INTEGER" },
+    strengths: { type: "ARRAY", items: { type: "STRING" } },
+    improvements: { type: "ARRAY", items: { type: "STRING" } },
+    keyword_gaps: { type: "ARRAY", items: { type: "STRING" } },
+    overall_feedback: { type: "STRING" },
+  },
+  required: ["ats_score", "strengths", "improvements", "keyword_gaps", "overall_feedback"],
+};
+
+async function analyzeResumeWithGemini(resumeText: string): Promise<ResumeAnalysis> {
+  if (!isGeminiConfigured()) {
     throw new Error("AI service not configured");
   }
 
-  const client = new Anthropic({ apiKey });
-
-  const message = await client.messages.create({
-    model: MODEL,
-    max_tokens: 1024,
+  const rawText = await generateGeminiText({
     system: `You are a supportive career coach at Presenz. You give honest, warm, and direct feedback — like a mentor who genuinely wants to see the person succeed. Analyze resumes and return structured JSON only. No markdown, no explanation, no code fences.`,
     messages: [{
       role: "user",
@@ -79,11 +89,13 @@ Scoring: 75-100 strong, 50-74 average, 0-49 needs work. Arrays 3-5 items. Be spe
 RESUME:
 ${resumeText.slice(0, 12000)}`
     }],
+    maxTokens: 1024,
+    jsonMode: true,
+    responseSchema: RESUME_ANALYSIS_SCHEMA,
+    timeoutMs: 30000,
   });
 
-  const rawText = message.content[0].type === "text" ? message.content[0].text : "{}";
-  const cleaned = rawText.replace(/^```[a-z]*\n?/i, "").replace(/\n?```$/i, "").trim();
-  const parsed: ResumeAnalysis = JSON.parse(cleaned);
+  const parsed = parseGeminiJson<ResumeAnalysis>(rawText);
 
   if (
     typeof parsed.ats_score !== "number" ||
@@ -148,7 +160,7 @@ export async function POST(req: NextRequest) {
     // after adding those columns to the schema.
     void storagePath; // suppress unused warning until storage is implemented
 
-    // Extract text and run Claude analysis
+    // Extract text and run Gemini analysis
     let analysis: ResumeAnalysis | null = null;
     let analysisError: string | null = null;
 
@@ -157,7 +169,7 @@ export async function POST(req: NextRequest) {
       if (resumeText.trim().length < 50) {
         analysisError = "Could not extract enough text from your resume. Try a different format.";
       } else {
-        analysis = await analyzeResumeWithClaude(resumeText);
+        analysis = await analyzeResumeWithGemini(resumeText);
 
         // Store analysis in database
         // TODO: Add presenz_resume_analyses table to migration schema

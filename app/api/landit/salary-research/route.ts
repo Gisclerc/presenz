@@ -1,13 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
-import Anthropic from "@anthropic-ai/sdk";
-
-const anthropic = new Anthropic({
-  apiKey: process.env.ANTHROPIC_API_KEY!,
-});
-
-const MODEL = process.env.CLAUDE_MODEL || "claude-sonnet-4-6";
+import {
+  generateGeminiText,
+  isGeminiConfigured,
+  parseGeminiJson,
+} from "@/lib/gemini";
 
 // MANDATORY disclaimer — non-negotiable, always returned
 const MANDATORY_DISCLAIMER =
@@ -60,25 +58,30 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (!isGeminiConfigured()) {
+      return NextResponse.json(
+        { error: "AI service not configured" },
+        { status: 503 }
+      );
+    }
+
     const userQuery = `Job Title: ${jobTitle}
 City: ${city}
 Experience Level: ${experienceLevel}
 
 Provide salary range estimates for this role.`;
 
-    const response = await anthropic.messages.create({
-      model: MODEL,
-      max_tokens: 600,
+    const responseText = await generateGeminiText({
       system: SALARY_SYSTEM_PROMPT,
       messages: [{ role: "user", content: userQuery }],
+      maxTokens: 800,
+      jsonMode: true,
+      timeoutMs: 25000,
     });
 
-    const responseText =
-      response.content[0].type === "text" ? response.content[0].text : "{}";
-
-    let salaryData;
+    let salaryData: Record<string, unknown>;
     try {
-      salaryData = JSON.parse(responseText);
+      salaryData = parseGeminiJson<Record<string, unknown>>(responseText);
     } catch {
       return NextResponse.json(
         { error: "Failed to parse salary data" },

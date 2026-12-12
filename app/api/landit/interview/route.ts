@@ -10,13 +10,17 @@
 //   next_question → generates next question using full role context + history
 // ─────────────────────────────────────────────────────────────────────────────
 
-// Vercel/Next.js: allow up to 60s for Claude responses
+// Vercel/Next.js: allow up to 60s for Gemini responses
 export const maxDuration = 60;
 
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
+import {
+  generateGeminiText,
+  isGeminiConfigured,
+  parseGeminiJson,
+} from "@/lib/gemini";
 import { buildLandItContext, type LandItIntakeData } from "@/lib/intake-context";
 import { db, presenzUserProfiles, presenzSessions } from "@/lib/db";
 import { eq, and, gt, count } from "drizzle-orm";
@@ -78,18 +82,6 @@ type RequestPayload = StartPayload | EvaluatePayload | NextQuestionPayload;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function getClient(): Anthropic {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey || apiKey === "[SENSITIVE]") {
-    throw new Error("AI service not configured");
-  }
-  return new Anthropic({ apiKey });
-}
-
-function getModel(): string {
-  return process.env.CLAUDE_MODEL ?? "claude-sonnet-4-6";
-}
-
 function clampScore(value: unknown): number | null {
   const num = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(num)) return null;
@@ -149,7 +141,7 @@ function getStructureCriterion(interviewType?: InterviewType): string {
 
 // ─── Action: start ────────────────────────────────────────────────────────────
 
-async function handleStart(client: Anthropic, payload: StartPayload) {
+async function handleStart(payload: StartPayload) {
   const { jobTitle, industry, level, interviewType, totalQuestions, intakeContext } = payload;
 
   const contextPrefix = intakeContext ? buildLandItContext(intakeContext) : "";
@@ -167,34 +159,24 @@ Level: ${level}
 
 Output ONLY the interview question. No label, no numbering, no preamble.`;
 
-  // AbortController — 20s timeout per action (Sprint R1)
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 20000);
-  let message: Awaited<ReturnType<typeof client.messages.create>>;
+  let rawQuestion = "";
   try {
-    message = await client.messages.create(
-      {
-        model: getModel(),
-        max_tokens: 256,
-        system: systemPrompt,
-        messages: [{ role: "user", content: userMessage }],
-      },
-      { signal: controller.signal }
-    );
+    rawQuestion = await generateGeminiText({
+      system: systemPrompt,
+      messages: [{ role: "user", content: userMessage }],
+      maxTokens: 256,
+      timeoutMs: 20000,
+    });
   } catch (err: unknown) {
-    clearTimeout(timeout);
     if (err instanceof Error && err.name === "AbortError") {
       return NextResponse.json({ error: "Request timed out. Please try again." }, { status: 504 });
     }
     throw err;
-  } finally {
-    clearTimeout(timeout);
   }
 
   const question =
-    message.content[0]?.type === "text"
-      ? message.content[0].text.trim()
-      : "Tell me about a challenging project you worked on and how you approached it.";
+    rawQuestion.trim() ||
+    "Tell me about a challenging project you worked on and how you approached it.";
 
   const sessionId = crypto.randomUUID();
 
@@ -208,48 +190,35 @@ Output ONLY the interview question. No label, no numbering, no preamble.`;
 
 // ─── Action: evaluate ─────────────────────────────────────────────────────────
 
-const EVALUATE_TOOL: Anthropic.Tool = {
-  name: "submit_interview_evaluation",
-  description:
-    "Submit concise, actionable coaching feedback and strictly calibrated 0-10 scores for the candidate's interview answer.",
-  input_schema: {
-    type: "object",
-    properties: {
-      feedback: {
-        type: "string",
-        description:
-          "Concise, direct, actionable coaching feedback under 150 words referencing specific strengths and gaps in the candidate's actual answer. Do not include JSON or score numbers in the feedback text.",
-      },
-      star: {
-        type: "integer",
-        minimum: 0,
-        maximum: 10,
-        description: "0-10 integer score for answer structure (STAR / problem-solving / decision framework).",
-      },
-      clarity: {
-        type: "integer",
-        minimum: 0,
-        maximum: 10,
-        description: "0-10 integer score for clarity, organization, and conciseness.",
-      },
-      specificity: {
-        type: "integer",
-        minimum: 0,
-        maximum: 10,
-        description: "0-10 integer score for concrete details, personal actions, and measurable outcomes.",
-      },
-      relevance: {
-        type: "integer",
-        minimum: 0,
-        maximum: 10,
-        description: "0-10 integer score for how directly the answer addressed the actual question and target role.",
-      },
+const EVALUATE_RESPONSE_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    feedback: {
+      type: "STRING",
+      description:
+        "Concise, direct, actionable coaching feedback under 150 words referencing specific strengths and gaps in the candidate's actual answer. Do not include JSON or score numbers in the feedback text.",
     },
-    required: ["feedback", "star", "clarity", "specificity", "relevance"],
+    star: {
+      type: "INTEGER",
+      description: "0-10 integer score for answer structure (STAR / problem-solving / decision framework).",
+    },
+    clarity: {
+      type: "INTEGER",
+      description: "0-10 integer score for clarity, organization, and conciseness.",
+    },
+    specificity: {
+      type: "INTEGER",
+      description: "0-10 integer score for concrete details, personal actions, and measurable outcomes.",
+    },
+    relevance: {
+      type: "INTEGER",
+      description: "0-10 integer score for how directly the answer addressed the actual question and target role.",
+    },
   },
+  required: ["feedback", "star", "clarity", "specificity", "relevance"],
 };
 
-async function handleEvaluate(client: Anthropic, payload: EvaluatePayload) {
+async function handleEvaluate(payload: EvaluatePayload) {
   const {
     question,
     answer,
@@ -275,7 +244,7 @@ async function handleEvaluate(client: Anthropic, payload: EvaluatePayload) {
 
   const systemPrompt = `${contextPrefix}You are a rigorous, fair, expert interview coach evaluating a candidate's response.
 ${roleContext ? `Interview Context: ${roleContext}\n` : ""}
-Use the submit_interview_evaluation tool to return your feedback and calibrated 0-10 integer scores.
+Return ONLY a valid JSON object matching the schema with your feedback and strictly calibrated 0-10 integer scores.
 
 Scoring Criteria:
 - ${structureCriterion}
@@ -301,57 +270,43 @@ Candidate's Answer:
 ${answer}
 """
 
-Evaluate this response honestly using the full 0-10 rubric via submit_interview_evaluation.`;
+Evaluate this response honestly using the full 0-10 rubric and return the JSON object with feedback, star, clarity, specificity, and relevance.`;
 
-  // AbortController — 25s timeout per evaluation
-  const controllerEval = new AbortController();
-  const timeoutEval = setTimeout(() => controllerEval.abort(), 25000);
-  let messageEval: Awaited<ReturnType<typeof client.messages.create>>;
+  let rawText = "";
   try {
-    messageEval = await client.messages.create(
-      {
-        model: getModel(),
-        max_tokens: 600,
-        temperature: 0.2,
-        system: systemPrompt,
-        tools: [EVALUATE_TOOL],
-        tool_choice: { type: "tool", name: "submit_interview_evaluation" },
-        messages: [{ role: "user", content: userMessage }],
-      },
-      { signal: controllerEval.signal }
-    );
+    rawText = await generateGeminiText({
+      system: systemPrompt,
+      messages: [{ role: "user", content: userMessage }],
+      maxTokens: 600,
+      temperature: 0.2,
+      jsonMode: true,
+      responseSchema: EVALUATE_RESPONSE_SCHEMA,
+      timeoutMs: 25000,
+    });
   } catch (err: unknown) {
-    clearTimeout(timeoutEval);
     if (err instanceof Error && err.name === "AbortError") {
       return NextResponse.json({ error: "Request timed out. Please try again." }, { status: 504 });
     }
     throw err;
-  } finally {
-    clearTimeout(timeoutEval);
   }
 
-  // Primary path: structured tool_use output
-  const toolBlock = messageEval.content.find(
-    (block): block is Anthropic.ToolUseBlock =>
-      block.type === "tool_use" && block.name === "submit_interview_evaluation"
-  );
-
-  if (toolBlock && toolBlock.input && typeof toolBlock.input === "object") {
-    const input = toolBlock.input as Record<string, unknown>;
-    const scores = normalizeScores(input);
+  // Primary path: structured JSON output
+  try {
+    const parsed = parseGeminiJson<Record<string, unknown>>(rawText);
+    const scores = normalizeScores(parsed);
     const feedback =
-      typeof input.feedback === "string" && input.feedback.trim()
-        ? input.feedback.trim()
+      typeof parsed.feedback === "string" && parsed.feedback.trim()
+        ? parsed.feedback.trim()
         : "Good attempt. Try to add more concrete details and measurable outcomes.";
 
-    return NextResponse.json({ feedback, scores });
+    if (scores) {
+      return NextResponse.json({ feedback, scores });
+    }
+  } catch (parseErr) {
+    console.error("[Interview API] Structured JSON parse fallback:", parseErr);
   }
 
-  // Fallback path if model returned a text block instead of tool_use
-  const textBlock = messageEval.content.find(
-    (block): block is Anthropic.TextBlock => block.type === "text"
-  );
-  const rawText = textBlock?.text.trim() ?? "";
+  // Fallback path if model returned unstructured text
   const { cleanFeedback, scores } = extractFallbackScores(rawText);
 
   return NextResponse.json({
@@ -364,10 +319,7 @@ Evaluate this response honestly using the full 0-10 rubric via submit_interview_
 
 // ─── Action: next_question ────────────────────────────────────────────────────
 
-async function handleNextQuestion(
-  client: Anthropic,
-  payload: NextQuestionPayload
-) {
+async function handleNextQuestion(payload: NextQuestionPayload) {
   const {
     questionNumber,
     totalQuestions,
@@ -408,34 +360,24 @@ ${historyText}
 
 Output only the next interview question.`;
 
-  // AbortController — 20s timeout per action (Sprint R1)
-  const controllerNext = new AbortController();
-  const timeoutNext = setTimeout(() => controllerNext.abort(), 20000);
-  let messageNext: Awaited<ReturnType<typeof client.messages.create>>;
+  let rawQuestion = "";
   try {
-    messageNext = await client.messages.create(
-      {
-        model: getModel(),
-        max_tokens: 256,
-        system: systemPrompt,
-        messages: [{ role: "user", content: userMessage }],
-      },
-      { signal: controllerNext.signal }
-    );
+    rawQuestion = await generateGeminiText({
+      system: systemPrompt,
+      messages: [{ role: "user", content: userMessage }],
+      maxTokens: 256,
+      timeoutMs: 20000,
+    });
   } catch (err: unknown) {
-    clearTimeout(timeoutNext);
     if (err instanceof Error && err.name === "AbortError") {
       return NextResponse.json({ error: "Request timed out. Please try again." }, { status: 504 });
     }
     throw err;
-  } finally {
-    clearTimeout(timeoutNext);
   }
 
   const question =
-    messageNext.content[0]?.type === "text"
-      ? messageNext.content[0].text.trim()
-      : `Describe a time you had to adapt quickly to an unexpected change in your work.`;
+    rawQuestion.trim() ||
+    `Describe a time you had to adapt quickly to an unexpected change in your work.`;
 
   return NextResponse.json({
     question,
@@ -464,10 +406,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let client: Anthropic;
-    try {
-      client = getClient();
-    } catch {
+    if (!isGeminiConfigured()) {
       return NextResponse.json(
         { error: "AI service not configured" },
         { status: 503 }
@@ -525,7 +464,7 @@ export async function POST(req: NextRequest) {
         }
         // ───────────────────────────────────────────────────────────────────────────
 
-        return handleStart(client, body as StartPayload);
+        return handleStart(body as StartPayload);
       }
 
       case "evaluate":
@@ -535,7 +474,7 @@ export async function POST(req: NextRequest) {
             { status: 400 }
           );
         }
-        return handleEvaluate(client, body as EvaluatePayload);
+        return handleEvaluate(body as EvaluatePayload);
 
       case "next_question":
         if (!body.questionNumber || !body.totalQuestions) {
@@ -544,7 +483,7 @@ export async function POST(req: NextRequest) {
             { status: 400 }
           );
         }
-        return handleNextQuestion(client, body as NextQuestionPayload);
+        return handleNextQuestion(body as NextQuestionPayload);
 
       default:
         return NextResponse.json({ error: "Unknown action" }, { status: 400 });

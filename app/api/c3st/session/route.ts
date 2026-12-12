@@ -1,38 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
-import Anthropic from "@anthropic-ai/sdk";
+import {
+  generateGeminiText,
+  isGeminiConfigured,
+  parseGeminiJson,
+  type GeminiMessage,
+} from "@/lib/gemini";
 import { pool } from "@/lib/db";
 import { buildC3STContext, type C3STIntakeData } from "@/lib/intake-context";
 
-export const maxDuration = 60; // Allow up to 60s for final-turn triple Claude calls
-
-// Helper: wraps a Claude call with an AbortController timeout (F03)
-async function withClaudeTimeout<T>(
-  fn: (signal: AbortSignal) => Promise<T>,
-  timeoutMs = 20000,
-  label = 'Claude call'
-): Promise<T> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const result = await fn(controller.signal);
-    clearTimeout(timeout);
-    return result;
-  } catch (err: unknown) {
-    clearTimeout(timeout);
-    if (controller.signal.aborted) {
-      throw Object.assign(new Error(`${label} timed out after ${timeoutMs}ms`), { name: 'AbortError' });
-    }
-    throw err;
-  }
-}
-
-const anthropic = new Anthropic({
-  apiKey: process.env.ANTHROPIC_API_KEY!,
-});
-
-const MODEL = process.env.CLAUDE_MODEL || "claude-sonnet-4-6";
+export const maxDuration = 60; // Allow up to 60s for final-turn triple Gemini calls
 
 // =====================================================================
 // SCENARIO PERSONAS — character system prompts for each scenario
@@ -462,11 +440,15 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Session validation failed" }, { status: 500 });
       }
 
+      if (!isGeminiConfigured()) {
+        return NextResponse.json({ error: "AI service not configured" }, { status: 503 });
+      }
+
       const turnNumber = Math.floor(conversationHistory.length / 2) + 1;
       const isLastTurn = turnNumber >= persona.maxTurns;
 
-      // Build messages array for Claude character response
-      const messages: Anthropic.MessageParam[] = conversationHistory.map((turn) => ({
+      // Build messages array for Gemini character response
+      const messages: GeminiMessage[] = conversationHistory.map((turn) => ({
         role: turn.role,
         content: turn.content,
       }));
@@ -482,31 +464,21 @@ export async function POST(req: NextRequest) {
         ? `${baseSystemPrompt}\n\nDIRECTOR NOTE: This is the final exchange. Bring the conversation to a natural conclusion — give a definitive response that resolves or closes the scenario. Stay in character.`
         : baseSystemPrompt;
 
-      // Get character response from Claude (F03 — 20s timeout)
-      let characterRes: Anthropic.Message;
+      // Get character response from Gemini (F03 — 20s timeout)
+      let characterResponse = "";
       try {
-        characterRes = (await withClaudeTimeout(
-          (signal) => anthropic.messages.create({
-            model: MODEL,
-            max_tokens: 300,
-            system: systemPrompt,
-            messages,
-            stream: false,
-          }, { signal }),
-          20000,
-          'Character response'
-        )) as Anthropic.Message;
+        characterResponse = await generateGeminiText({
+          system: systemPrompt,
+          messages,
+          maxTokens: 300,
+          timeoutMs: 20000,
+        });
       } catch (err: unknown) {
-        if (err instanceof Error && err.name === 'AbortError') {
+        if (err instanceof Error && err.name === "AbortError") {
           return NextResponse.json({ error: "Character response timed out" }, { status: 504 });
         }
         throw err;
       }
-
-      const characterResponse =
-        characterRes.content[0].type === "text"
-          ? characterRes.content[0].text
-          : "";
 
       // Score the user's turn
       const scoreContext = conversationHistory
@@ -526,31 +498,26 @@ USER'S LATEST RESPONSE (the one to evaluate):
       try {
         let scoringText = "{}";
         try {
-          const scoreRes = (await withClaudeTimeout(
-            (signal) => anthropic.messages.create({
-              model: MODEL,
-              max_tokens: 400,
-              system: SCORING_PROMPT,
-              messages: [{ role: "user", content: scoringContext }],
-              stream: false,
-            }, { signal }),
-            20000,
-            'Turn scoring'
-          )) as Anthropic.Message;
-          scoringText = scoreRes.content[0].type === "text" ? scoreRes.content[0].text : "{}";
+          scoringText = await generateGeminiText({
+            system: SCORING_PROMPT,
+            messages: [{ role: "user", content: scoringContext }],
+            maxTokens: 400,
+            jsonMode: true,
+            timeoutMs: 20000,
+          });
         } catch (err: unknown) {
-          if (err instanceof Error && err.name === 'AbortError') {
-            console.warn('[C3ST Scoring] Scoring call timed out — using defaults');
+          if (err instanceof Error && err.name === "AbortError") {
+            console.warn("[C3ST Scoring] Scoring call timed out — using defaults");
           } else {
             throw err;
           }
         }
 
-        const parsed = JSON.parse(scoringText);
+        const parsed = parseGeminiJson<Partial<typeof turnScore>>(scoringText);
         turnScore = { ...turnScore, ...parsed };
       } catch (parseError) {
         // Scoring failure is non-fatal (F22 — discriminating log)
-        console.error('[C3ST Scoring] JSON parse failed — returning default scores. Raw response:', String(parseError).substring(0, 200));
+        console.error("[C3ST Scoring] JSON parse failed — returning default scores. Raw response:", String(parseError).substring(0, 200));
         console.warn("Turn scoring parse failed");
       }
 
@@ -572,30 +539,33 @@ USER'S LATEST RESPONSE (the one to evaluate):
         try {
           let debriefText = "{}";
           try {
-            const debriefRes = (await withClaudeTimeout(
-              (signal) => anthropic.messages.create({
-                model: MODEL,
-                max_tokens: 600,
-                system: DEBRIEF_PROMPT,
-                messages: [{
-                  role: "user",
-                  content: `SCENARIO: ${scenarioId} — ${persona.characterName}\n\nFULL CONVERSATION:\n${debriefContext}`,
-                }],
-                stream: false,
-              }, { signal }),
-              20000,
-              'Final debrief'
-            )) as Anthropic.Message;
-            debriefText = debriefRes.content[0].type === "text" ? debriefRes.content[0].text : "{}";
+            debriefText = await generateGeminiText({
+              system: DEBRIEF_PROMPT,
+              messages: [{
+                role: "user",
+                content: `SCENARIO: ${scenarioId} — ${persona.characterName}\n\nFULL CONVERSATION:\n${debriefContext}`,
+              }],
+              maxTokens: 600,
+              jsonMode: true,
+              timeoutMs: 20000,
+            });
           } catch (err: unknown) {
-            if (err instanceof Error && err.name === 'AbortError') {
-              console.warn('[C3ST Debrief] Debrief call timed out — using default debrief');
+            if (err instanceof Error && err.name === "AbortError") {
+              console.warn("[C3ST Debrief] Debrief call timed out — using default debrief");
             } else {
               throw err;
             }
           }
 
-          debrief = JSON.parse(debriefText);
+          debrief = parseGeminiJson<{
+            overallScore?: number;
+            grade?: string;
+            headline?: string;
+            strengths?: string[];
+            improvements?: string[];
+            keyMoment?: string;
+            outcome?: string;
+          }>(debriefText);
           finalScore = debrief?.overallScore ?? 70;
         } catch {
           console.warn("Debrief parse failed");
