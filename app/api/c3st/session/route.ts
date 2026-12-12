@@ -270,12 +270,12 @@ export async function POST(req: NextRequest) {
       if (!persona) {
         return NextResponse.json({ error: "Unknown scenario" }, { status: 400 });
       }
-      // Create session record in DB
+      // Create session record in DB (status must match session_status enum; slug goes in topic_or_scenario)
       let newSessionId = sessionId;
       try {
         const result = await pool.query(
-          `INSERT INTO presenz_sessions (clerk_user_id, session_type, scenario_id, status, module, metadata)
-           VALUES ($1, 'c3st', $2, 'in_progress', 'c3st', $3) RETURNING id`,
+          `INSERT INTO presenz_sessions (clerk_user_id, session_type, topic_or_scenario, status, module, metadata)
+           VALUES ($1, 'c3st', $2, 'active', 'c3st', $3) RETURNING id`,
           [userId, scenarioId, JSON.stringify({
             characterName: persona.characterName,
             characterRole: persona.characterRole,
@@ -286,8 +286,8 @@ export async function POST(req: NextRequest) {
         if (result.rows[0]) {
           newSessionId = result.rows[0].id;
         }
-      } catch {
-        console.warn("Could not create presenz_sessions record");
+      } catch (dbErr) {
+        console.warn("Could not create presenz_sessions record:", dbErr);
       }
 
       return NextResponse.json({
@@ -347,7 +347,7 @@ export async function POST(req: NextRequest) {
       try {
         const result = await pool.query(
           `SELECT id, topic_or_scenario, turn_count, created_at FROM presenz_sessions 
-           WHERE clerk_user_id = $1 AND status = 'active' 
+           WHERE clerk_user_id = $1 AND module = 'c3st' AND status = 'active' 
            ORDER BY created_at DESC LIMIT 1`,
           [userId]
         );

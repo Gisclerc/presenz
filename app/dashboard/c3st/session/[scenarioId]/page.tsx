@@ -147,10 +147,6 @@ export default function C3STSessionPage() {
   const scenarioId = params.scenarioId as string;
   const scenario = scenarioData[scenarioId];
 
-  if (isLoaded && !userId) {
-    return <GuestGate featureName="Learning" />;
-  }
-
   const [intakeContext, setIntakeContext] = useState<Record<string, unknown> | null>(null);
 
   useEffect(() => {
@@ -262,6 +258,7 @@ export default function C3STSessionPage() {
   // ── Voice input ──────────────────────────────────────────────────────────
   const mic = useMicInput({
     onTranscriptChange: (text) => setUserInput(text),
+    onError: (msg) => setError(msg),
   });
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -270,6 +267,52 @@ export default function C3STSessionPage() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [conversation, loading]);
+
+  // Check if there's an active C3ST session to resume when entering briefing
+  useEffect(() => {
+    if (phase !== "briefing" || !isLoaded || !userId || !scenario) return;
+
+    let cancelled = false;
+    const checkResumeSession = async () => {
+      try {
+        const res = await fetch("/api/c3st/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "check" }),
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (!cancelled && data.hasActiveSession && data.session?.topicOrScenario === scenarioId) {
+          const confirmResume = window.confirm(
+            `Resume your ${scenario.title} session? (${data.session.turnCount ?? 0} turns completed)`
+          );
+          if (confirmResume && !cancelled) {
+            const sessionRes = await fetch(`/api/sessions/${data.session.id}`);
+            if (sessionRes.ok && !cancelled) {
+              const sessionData = await sessionRes.json();
+              const history = Array.isArray(sessionData.conversationHistory)
+                ? sessionData.conversationHistory
+                : [];
+              setSessionId(data.session.id);
+              setConversation(history);
+              setTurnNumber(Math.floor(history.length / 2) + 1);
+              setPhase("simulation");
+            }
+          }
+        }
+      } catch (err) {
+        console.warn("Resume check failed:", err);
+      }
+    };
+    checkResumeSession();
+    return () => {
+      cancelled = true;
+    };
+  }, [phase, isLoaded, userId, scenarioId, scenario]);
+
+  if (isLoaded && !userId) {
+    return <GuestGate featureName="Learning" />;
+  }
 
   if (!scenario) {
     return (
@@ -455,44 +498,9 @@ export default function C3STSessionPage() {
   };
 
   // ====================================================================
-  // PHASE: BRIEFING — Check for resume session
+  // PHASE: BRIEFING
   // ====================================================================
   if (phase === "briefing") {
-    // Check if there's an active session to resume
-    useEffect(() => {
-      const checkResumeSession = async () => {
-        try {
-          const res = await fetch("/api/c3st/session", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "check" }),
-          });
-          if (!res.ok) return;
-          const data = await res.json();
-          if (data.hasActiveSession && data.session?.topicOrScenario === scenarioId) {
-            // Found matching active session
-            const confirmResume = window.confirm(
-              `Resume your ${data.session.topicOrScenario} session? (${data.session.turnCount} turns completed)`
-            );
-            if (confirmResume) {
-              // Fetch full session and restore state
-              const sessionRes = await fetch(`/api/sessions/${data.session.id}`);
-              if (sessionRes.ok) {
-                const sessionData = await sessionRes.json();
-                setSessionId(data.session.id);
-                setConversation(sessionData.conversationHistory || []);
-                setTurnNumber(Math.floor((sessionData.conversationHistory?.length || 0) / 2) + 1);
-                setPhase("simulation");
-              }
-            }
-          }
-        } catch (err) {
-          console.warn("Resume check failed:", err);
-        }
-      };
-      checkResumeSession();
-    }, [scenarioId]);
-
     return (
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12">
         <Link
@@ -888,21 +896,23 @@ export default function C3STSessionPage() {
         className="flex gap-2 p-3 rounded-2xl border border-edge/20 bg-chamber/60 items-end"
         style={{ borderColor: `${scenario.color}30` }}
       >
-        {/* Mic button — only shown if Web Speech API is supported */}
+        {/* Mic button */}
         {mic.isSupported && (
           <button
             type="button"
             onClick={() => {
+              setError(null);
               if (mic.isRecording) {
                 mic.stopListening();
               } else {
                 // STT/TTS coordination: stop any playing Resonance™ audio before mic starts
                 stopCurrentAudioRef.current();
+                mic.syncTranscript(userInput);
                 mic.startListening();
               }
             }}
-            disabled={loading}
-            className={`self-end w-9 h-9 rounded-full flex items-center justify-center transition-all flex-shrink-0 disabled:opacity-30 ${
+            disabled={loading || mic.isTranscribing}
+            className={`self-end w-9 h-9 rounded-full flex items-center justify-center transition-all flex-shrink-0 touch-manipulation disabled:opacity-30 ${
               mic.isRecording
                 ? "bg-red-500 animate-pulse shadow-[0_0_12px_rgba(239,68,68,0.5)]"
                 : "bg-chamber/80 border border-edge/20 hover:border-edge/40"
@@ -916,24 +926,35 @@ export default function C3STSessionPage() {
 
         <textarea
           ref={inputRef}
-          value={userInput}
-          onChange={(e) => setUserInput(e.target.value)}
+          value={
+            mic.interimTranscript
+              ? `${userInput ? `${userInput.trimEnd()} ` : ""}${mic.interimTranscript}`
+              : userInput
+          }
+          onChange={(e) => {
+            setUserInput(e.target.value);
+            mic.syncTranscript(e.target.value);
+          }}
           onKeyDown={handleKeyDown}
           placeholder={
-            mic.isRecording
-              ? "🎤 Listening… speak your response"
+            mic.isTranscribing
+              ? "Transcribing your recorded response…"
+              : mic.isRecording
+              ? mic.mode === "recorder"
+                ? "Recording… tap the red mic button when finished to transcribe"
+                : "🎤 Listening… speak your response"
               : mic.isSupported
               ? "Your response… (tap 🎤 to speak, Enter to send)"
               : "Your response… (Enter to send, Shift+Enter for new line)"
           }
           rows={2}
-          disabled={loading}
+          disabled={loading || mic.isTranscribing}
           className="flex-1 bg-transparent text-clean text-sm placeholder:text-edge/40 resize-none outline-none disabled:opacity-50"
         />
 
         <button
           onClick={handleSubmit}
-          disabled={loading || !userInput.trim()}
+          disabled={loading || mic.isTranscribing || !userInput.trim()}
           className="self-end w-9 h-9 rounded-full flex items-center justify-center transition-all disabled:opacity-30 flex-shrink-0"
           style={{ backgroundColor: scenario.color }}
         >
