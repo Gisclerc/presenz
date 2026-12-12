@@ -104,10 +104,22 @@ export function useModuleIntake(module: Module): UseModuleIntakeReturn {
               const dbPrefs = json.preferences as Record<string, unknown> | null;
 
               if (dbPrefs) {
-                // DB has a record
+                // DB has a record — also cache locally so module sub-pages can pre-fill immediately
                 setIntakeData(dbPrefs);
                 const completed = !!dbPrefs.intake_completed_at;
                 const skipped = !!dbPrefs.intake_skipped;
+                try {
+                  localStorage.setItem(
+                    localKey(module),
+                    JSON.stringify({
+                      ...dbPrefs,
+                      __completed: completed,
+                      __skipped: skipped,
+                    })
+                  );
+                } catch {
+                  // ignore storage errors
+                }
                 setShowIntakeModal(!completed && !skipped);
               } else if (localData) {
                 // No DB record, but localStorage has data — show modal pre-filled

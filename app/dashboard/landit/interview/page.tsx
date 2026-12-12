@@ -47,6 +47,14 @@ const roles = [
   "Student / Internship",
 ];
 
+const EXPERIENCE_TO_ROLE: Record<string, string> = {
+  student: "Student / Internship",
+  early: "Entry Level (0-2 years)",
+  building: "Mid Level (2-5 years)",
+  seasoned: "Senior (5+ years)",
+  senior: "Manager / Director",
+};
+
 const sessionTypes = [
   {
     id: "behavioral" as const,
@@ -127,13 +135,83 @@ export default function InterviewPrepPage() {
   // isSubmitting, currentFeedback, currentScores — all owned by useInterviewSession now.
 
   const [intakeContext, setIntakeContext] = useState<Record<string, unknown> | null>(null);
+  const [prefilledFromIntake, setPrefilledFromIntake] = useState(false);
 
-  useEffect(() => {
-    const raw = localStorage.getItem("presenz_intake_landit");
-    if (raw) {
-      try { setIntakeContext(JSON.parse(raw)); } catch {}
+  const applyIntakePrefill = useCallback((data: Record<string, unknown> | null) => {
+    if (!data) return;
+    setIntakeContext(data);
+
+    const savedRole = typeof data.landit_target_role === "string" ? data.landit_target_role.trim() : "";
+    const savedIndustry = typeof data.landit_industry === "string" ? data.landit_industry.trim() : "";
+    const savedExp = typeof data.landit_experience === "string" ? data.landit_experience.trim() : "";
+
+    let didPrefill = false;
+
+    if (savedRole) {
+      setJobTitle((prev) => (prev ? prev : savedRole));
+      didPrefill = true;
+    }
+
+    if (savedIndustry) {
+      if (industries.includes(savedIndustry)) {
+        setSelectedIndustry((prev) => (prev ? prev : savedIndustry));
+      } else {
+        setSelectedIndustry((prev) => (prev ? prev : "Other"));
+        setCustomIndustry((prev) => (prev ? prev : savedIndustry));
+      }
+      didPrefill = true;
+    }
+
+    if (savedExp) {
+      const mappedRole = EXPERIENCE_TO_ROLE[savedExp] || (roles.includes(savedExp) ? savedExp : "");
+      if (mappedRole) {
+        setSelectedRole((prev) => (prev ? prev : mappedRole));
+        didPrefill = true;
+      }
+    }
+
+    if (didPrefill) {
+      setPrefilledFromIntake(true);
     }
   }, []);
+
+  useEffect(() => {
+    let foundLocal = false;
+    try {
+      const raw = localStorage.getItem("presenz_intake_landit");
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        applyIntakePrefill(parsed);
+        if (parsed.landit_target_role || parsed.landit_industry) {
+          foundLocal = true;
+        }
+      }
+    } catch {}
+
+    // If localStorage is empty (e.g. first visit on mobile after completing intake on desktop),
+    // fetch saved Recruitment preferences from DB and pre-fill automatically.
+    if (!foundLocal && isLoaded && userId) {
+      fetch("/api/user/module-preferences?module=landit")
+        .then((res) => (res.ok ? res.json() : null))
+        .then((json) => {
+          const prefs = json?.preferences as Record<string, unknown> | null;
+          if (prefs) {
+            applyIntakePrefill(prefs);
+            try {
+              localStorage.setItem(
+                "presenz_intake_landit",
+                JSON.stringify({
+                  ...prefs,
+                  __completed: !!prefs.intake_completed_at,
+                  __skipped: !!prefs.intake_skipped,
+                })
+              );
+            } catch {}
+          }
+        })
+        .catch(() => {});
+    }
+  }, [isLoaded, userId, applyIntakePrefill]);
 
   const TOTAL_QUESTIONS = 5;
   const effectiveIndustry = selectedIndustry === "Other" ? customIndustry.trim() : selectedIndustry;
@@ -273,6 +351,11 @@ export default function InterviewPrepPage() {
 
       {/* Session setup */}
       <div className="space-y-5">
+        {prefilledFromIntake && (
+          <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-signal/10 border border-signal/20 text-xs text-clean/85">
+            <span>Pre-filled from your Recruitment profile — edit anytime below or start right away.</span>
+          </div>
+        )}
         {/* Role info */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>

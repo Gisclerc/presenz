@@ -591,6 +591,41 @@ export const presenzUsage = pgTable(
   })
 );
 
+export const presenzModulePreferences = pgTable(
+  "presenz_module_preferences",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userProfileId: uuid("user_profile_id").notNull(),
+    module: text("module").notNull(),
+    intakeSkipped: boolean("intake_skipped").default(false).notNull(),
+    intakeCompletedAt: timestamp("intake_completed_at", { withTimezone: true }),
+    landitIndustry: text("landit_industry"),
+    landitTargetRole: text("landit_target_role"),
+    landitExperience: text("landit_experience"),
+    landitPracticeAreas: text("landit_practice_areas").array(),
+    landitChallenge: text("landit_challenge"),
+    orateContext: text("orate_context"),
+    orateAudience: text("orate_audience"),
+    orateWeaknesses: text("orate_weaknesses").array(),
+    orateSessionGoal: text("orate_session_goal"),
+    c3stIndustry: text("c3st_industry"),
+    c3stRole: text("c3st_role"),
+    c3stPressureLevel: text("c3st_pressure_level"),
+    c3stScenarioGoals: text("c3st_scenario_goals").array(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .default(sql`now()`)
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .default(sql`now()`)
+      .notNull(),
+  },
+  (table) => ({
+    userModuleUniqueIdx: uniqueIndex(
+      "presenz_module_preferences_user_module_idx"
+    ).on(table.userProfileId, table.module),
+  })
+);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // BETTER-AUTH CORE TABLES
 // Required by better-auth's drizzleAdapter(db, { provider: "pg" })
