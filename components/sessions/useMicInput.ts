@@ -1,16 +1,11 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// useMicInput.ts — Echo / JDV Labs Sim Team
-// Sprint 3 · 2026-08-01
+// useMicInput.ts — Universal Mic-to-Text Hook for Presenz
 //
-// Reusable mic-to-text hook for any input field
-// Usage: Recruitment answer input, Orate quick capture, any text area
-//
-// Deliberately lightweight — no state machine, no timers, no API calls.
-// Just: listen → accumulate text → expose to caller.
-//
-// Wires into:
-//   - InterviewSessionActive.tsx (speak your answer instead of typing)
-//   - Any future text input that benefits from voice input
+// Primary:  Browser Web Speech API (instant streaming text where supported)
+// Fallback: Standard MediaRecorder → POST /api/landit/transcribe (Google Gemini)
+//           Automatically activates when Web Speech API is unavailable OR fails
+//           with 'network' / 'service-not-allowed' (e.g. Brave, Edge, Firefox,
+//           Safari, or privacy-restricted Chromium networks).
 // ─────────────────────────────────────────────────────────────────────────────
 
 "use client";
@@ -21,12 +16,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 export interface UseMicInput {
   isRecording: boolean;
+  isTranscribing: boolean;
+  mode: "speech" | "recorder";
   transcript: string;         // Accumulated final transcript
-  interimTranscript: string;  // Live partial — useful for showing "typing" effect
+  interimTranscript: string;  // Live partial (Web Speech mode)
   isSupported: boolean;
   startListening: () => void;
   stopListening: () => void;
   clearTranscript: () => void;
+  syncTranscript: (text: string) => void;
 }
 
 export interface UseMicInputOptions {
@@ -38,25 +36,74 @@ export interface UseMicInputOptions {
   lang?: string;
 }
 
-// ─── Browser support check (SSR safe) ────────────────────────────────────────
+// ─── Module-level memory: if Web Speech API fails with 'network' once in this
+//     browser session, skip straight to MediaRecorder on future taps. ─────────
+let webSpeechNetworkBlocked = false;
 
-function isSpeechSupported(): boolean {
+// ─── Browser capability checks (client-only) ──────────────────────────────────
+
+function isWebSpeechAvailable(): boolean {
   if (typeof window === "undefined") return false;
-  const hasAPI = !!(
-    (window as Window & { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown })
-      .SpeechRecognition ||
-    (window as Window & { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown })
-      .webkitSpeechRecognition
-  );
+  const win = window as Window & {
+    SpeechRecognition?: unknown;
+    webkitSpeechRecognition?: unknown;
+  };
+  const hasAPI = !!(win.SpeechRecognition || win.webkitSpeechRecognition);
   if (!hasAPI) return false;
-  // Safari on iOS doesn't support continuous mode — detect and exclude it
-  // webkit flag present but no chrome flag = Safari (iOS or macOS Safari)
+
+  // Safari iOS exposes webkitSpeechRecognition but fails in continuous mode
   const ua = navigator.userAgent;
-  const isSafariIOS = /iPad|iPhone|iPod/.test(ua) &&
+  const isSafariIOS =
+    /iPad|iPhone|iPod/.test(ua) &&
     !!(window as unknown as { webkit?: unknown }).webkit &&
     !(window as unknown as { chrome?: unknown }).chrome;
-  if (isSafariIOS) return false; // Hide mic button on Safari iOS — no continuous STT support
+  if (isSafariIOS) return false;
+
+  // Brave browser blocks Google's Web Speech endpoint and always throws 'network'
+  const isBrave = !!(navigator as Navigator & { brave?: unknown }).brave;
+  if (isBrave) return false;
+
   return true;
+}
+
+function isMediaRecorderAvailable(): boolean {
+  if (typeof window === "undefined") return false;
+  return !!(
+    navigator.mediaDevices &&
+    typeof navigator.mediaDevices.getUserMedia === "function" &&
+    typeof MediaRecorder !== "undefined"
+  );
+}
+
+function pickAudioMimeType(): string {
+  if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") {
+    return "";
+  }
+  const candidates = [
+    "audio/webm;codecs=opus",
+    "audio/webm",
+    "audio/mp4",
+    "audio/ogg;codecs=opus",
+    "audio/ogg",
+  ];
+  for (const type of candidates) {
+    if (MediaRecorder.isTypeSupported(type)) return type;
+  }
+  return "";
+}
+
+function describeMediaError(err: unknown): string {
+  const name = err instanceof Error ? err.name : "";
+  if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+    return "Microphone permission denied. Allow microphone access in your browser address bar and try again.";
+  }
+  if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+    return "No microphone detected. Connect a microphone and try again.";
+  }
+  if (name === "NotReadableError" || name === "TrackStartError") {
+    return "Microphone is busy in another app. Close other apps using the mic and try again.";
+  }
+  return "Could not access your microphone. Check browser permissions and try again.";
 }
 
 // ─── Hook ─────────────────────────────────────────────────────────────────────
@@ -65,26 +112,43 @@ export function useMicInput(options: UseMicInputOptions = {}): UseMicInput {
   const { onTranscriptChange, onError, lang = "en-US" } = options;
 
   const [isRecording, setIsRecording] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
+  const [mode, setMode] = useState<"speech" | "recorder">("speech");
   const [transcript, setTranscript] = useState("");
   const [interimTranscript, setInterimTranscript] = useState("");
+  // SSR-safe support detection — populated in useEffect to prevent hydration mismatch
+  const [isSupported, setIsSupported] = useState(false);
 
-  const isSupported = isSpeechSupported();
-
-  // Recognition instance
+  // Web Speech refs
   const recognitionRef = useRef<SpeechRecognition | null>(null);
-  // Accumulated final text across recognition restarts
-  const accumulatedRef = useRef<string>("");
-  // Track intentional stop vs unexpected end
   const stoppedIntentionallyRef = useRef(false);
+  const watchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Stable refs for callbacks (avoid stale closures)
+  // MediaRecorder fallback refs
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const recorderMaxTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeModeRef = useRef<"speech" | "recorder">("speech");
+  const isRecordingRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  // Accumulated final text across restarts / typed edits
+  const accumulatedRef = useRef<string>("");
+
+  // Stable refs for callbacks
   const onTranscriptChangeRef = useRef(onTranscriptChange);
   onTranscriptChangeRef.current = onTranscriptChange;
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
 
-  // Watchdog timer ref — auto-stops stuck recognition after 30s of silence
-  const watchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    isMountedRef.current = true;
+    setIsSupported(isWebSpeechAvailable() || isMediaRecorderAvailable());
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const clearWatchdog = useCallback(() => {
     if (watchdogRef.current !== null) {
@@ -93,17 +157,175 @@ export function useMicInput(options: UseMicInputOptions = {}): UseMicInput {
     }
   }, []);
 
+  const clearRecorderMaxTimer = useCallback(() => {
+    if (recorderMaxTimerRef.current !== null) {
+      clearTimeout(recorderMaxTimerRef.current);
+      recorderMaxTimerRef.current = null;
+    }
+  }, []);
+
+  const releaseMediaStream = useCallback(() => {
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+    }
+  }, []);
+
+  const appendFinalText = useCallback((chunk: string) => {
+    const cleaned = chunk.trim();
+    if (!cleaned) return;
+    const prev = accumulatedRef.current;
+    accumulatedRef.current = prev ? `${prev.trimEnd()} ${cleaned}` : cleaned;
+    if (isMountedRef.current) {
+      setTranscript(accumulatedRef.current);
+    }
+    onTranscriptChangeRef.current?.(accumulatedRef.current);
+  }, []);
+
+  // ── MediaRecorder fallback path (universal cross-browser + Gemini STT) ────
+  const transcribeRecordedBlob = useCallback(
+    async (blob: Blob, mimeType: string) => {
+      if (blob.size < 400) {
+        onErrorRef.current?.("Recording was too short. Hold/speak a bit longer and try again.");
+        return;
+      }
+
+      if (isMountedRef.current) setIsTranscribing(true);
+      try {
+        const ext = mimeType.includes("mp4")
+          ? "mp4"
+          : mimeType.includes("ogg")
+          ? "ogg"
+          : "webm";
+        const formData = new FormData();
+        formData.append("audio", blob, `interview-answer.${ext}`);
+
+        const res = await fetch("/api/landit/transcribe", {
+          method: "POST",
+          body: formData,
+        });
+        const data = await res.json().catch(() => ({}));
+
+        if (!res.ok) {
+          throw new Error(data.error || "Transcription failed. Please try again.");
+        }
+
+        if (typeof data.transcript === "string" && data.transcript.trim()) {
+          appendFinalText(data.transcript);
+        } else {
+          onErrorRef.current?.(
+            "No speech detected. Check that the right microphone is selected and try again."
+          );
+        }
+      } catch (err: unknown) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "Could not transcribe audio. Please try again or type your answer.";
+        onErrorRef.current?.(msg);
+      } finally {
+        if (isMountedRef.current) setIsTranscribing(false);
+      }
+    },
+    [appendFinalText]
+  );
+
+  const startMediaRecorder = useCallback(async () => {
+    if (!isMediaRecorderAvailable()) {
+      onErrorRef.current?.(
+        "Voice recording is not supported in this browser. Please type your answer below."
+      );
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!isMountedRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+
+      mediaStreamRef.current = stream;
+      audioChunksRef.current = [];
+
+      const mimeType = pickAudioMimeType();
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
+
+      recorder.ondataavailable = (e: BlobEvent) => {
+        if (e.data && e.data.size > 0) {
+          audioChunksRef.current.push(e.data);
+        }
+      };
+
+      recorder.onerror = () => {
+        clearRecorderMaxTimer();
+        releaseMediaStream();
+        mediaRecorderRef.current = null;
+        isRecordingRef.current = false;
+        if (isMountedRef.current) setIsRecording(false);
+        onErrorRef.current?.("Microphone recording failed. Please try again.");
+      };
+
+      recorder.onstop = () => {
+        clearRecorderMaxTimer();
+        const resolvedMime = recorder.mimeType || mimeType || "audio/webm";
+        const chunks = audioChunksRef.current;
+        audioChunksRef.current = [];
+        mediaRecorderRef.current = null;
+        releaseMediaStream();
+
+        isRecordingRef.current = false;
+        if (isMountedRef.current) setIsRecording(false);
+
+        if (chunks.length > 0 && isMountedRef.current) {
+          const blob = new Blob(chunks, { type: resolvedMime });
+          void transcribeRecordedBlob(blob, resolvedMime);
+        }
+      };
+
+      mediaRecorderRef.current = recorder;
+      activeModeRef.current = "recorder";
+      isRecordingRef.current = true;
+      setMode("recorder");
+      setIsRecording(true);
+      setInterimTranscript("");
+
+      // Collect data in 1s slices for reliability across Safari/Firefox/Chrome
+      recorder.start(1000);
+
+      // Auto-stop after 4 minutes to keep payload well below 4MB upload limit
+      clearRecorderMaxTimer();
+      recorderMaxTimerRef.current = setTimeout(() => {
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state === "recording") {
+          mediaRecorderRef.current.stop();
+        }
+      }, 4 * 60 * 1000);
+    } catch (err: unknown) {
+      releaseMediaStream();
+      isRecordingRef.current = false;
+      if (isMountedRef.current) setIsRecording(false);
+      onErrorRef.current?.(describeMediaError(err));
+    }
+  }, [clearRecorderMaxTimer, releaseMediaStream, transcribeRecordedBlob]);
+
+  // ── Web Speech watchdog ────────────────────────────────────────────────────
   const resetWatchdog = useCallback(() => {
     clearWatchdog();
     watchdogRef.current = setTimeout(() => {
-      // 30s with no onresult — recognition is stuck
       stoppedIntentionallyRef.current = true;
-      recognitionRef.current?.stop();
+      try {
+        recognitionRef.current?.stop();
+      } catch {}
       recognitionRef.current = null;
-      setIsRecording(false);
-      setInterimTranscript("");
+      isRecordingRef.current = false;
+      if (isMountedRef.current) {
+        setIsRecording(false);
+        setInterimTranscript("");
+      }
       watchdogRef.current = null;
-      onErrorRef.current?.("Microphone stopped responding — tap to restart");
+      onErrorRef.current?.("Microphone paused due to silence — tap to continue speaking.");
     }, 30000);
   }, [clearWatchdog]);
 
@@ -111,14 +333,27 @@ export function useMicInput(options: UseMicInputOptions = {}): UseMicInput {
   useEffect(() => {
     return () => {
       clearWatchdog();
+      clearRecorderMaxTimer();
       stoppedIntentionallyRef.current = true;
-      recognitionRef.current?.stop();
+      try {
+        recognitionRef.current?.stop();
+      } catch {}
+      recognitionRef.current = null;
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+        // Prevent transcription callback after unmount
+        mediaRecorderRef.current.onstop = null;
+        try {
+          mediaRecorderRef.current.stop();
+        } catch {}
+      }
+      mediaRecorderRef.current = null;
+      releaseMediaStream();
     };
-  }, [clearWatchdog]);
+  }, [clearWatchdog, clearRecorderMaxTimer, releaseMediaStream]);
 
-  // ── Create recognition instance ────────────────────────────────────────────
+  // ── Create Web Speech recognition instance ─────────────────────────────────
   const createRecognition = useCallback((): SpeechRecognition | null => {
-    if (!isSupported) return null;
+    if (!isWebSpeechAvailable()) return null;
 
     const Win = window as Window & {
       SpeechRecognition?: new () => SpeechRecognition;
@@ -133,9 +368,7 @@ export function useMicInput(options: UseMicInputOptions = {}): UseMicInput {
     recognition.lang = lang;
     recognition.maxAlternatives = 1;
 
-    // ── Result handler ──────────────────────────────────────────────────────
     recognition.onresult = (event: SpeechRecognitionEvent) => {
-      // Reset watchdog on every result — recognition is alive
       resetWatchdog();
 
       let newFinal = "";
@@ -151,83 +384,161 @@ export function useMicInput(options: UseMicInputOptions = {}): UseMicInput {
       }
 
       if (newFinal) {
-        const prev = accumulatedRef.current;
-        accumulatedRef.current = prev
-          ? prev.trimEnd() + " " + newFinal.trim()
-          : newFinal.trim();
-
-        setTranscript(accumulatedRef.current);
-        onTranscriptChangeRef.current?.(accumulatedRef.current);
+        appendFinalText(newFinal);
       }
 
-      setInterimTranscript(interim);
+      if (isMountedRef.current) {
+        setInterimTranscript(interim);
+      }
     };
 
-    // ── Error handler ───────────────────────────────────────────────────────
     recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
-      // 'no-speech' and 'aborted' are non-fatal — swallow them
+      // 'no-speech' and 'aborted' are non-fatal
       if (event.error === "no-speech" || event.error === "aborted") return;
-      // Fatal errors — surface to user clearly (F17)
-      const message = event.error === "not-allowed" || event.error === "service-not-allowed"
-        ? "Microphone access denied. Check browser permissions to use voice input."
-        : `Microphone error: ${event.error}`;
+
       clearWatchdog();
+      // CRITICAL: prevent onend from infinite-restarting a failed recognition instance
+      stoppedIntentionallyRef.current = true;
+      try {
+        recognition.abort();
+      } catch {}
+      recognitionRef.current = null;
+
+      // Seamless automatic fallback to MediaRecorder + Gemini transcription on network/service blocks
+      if (
+        (event.error === "network" || event.error === "service-not-allowed") &&
+        isMediaRecorderAvailable()
+      ) {
+        webSpeechNetworkBlocked = true;
+        if (isMountedRef.current) setInterimTranscript("");
+        void startMediaRecorder();
+        return;
+      }
+
+      isRecordingRef.current = false;
+      if (isMountedRef.current) {
+        setIsRecording(false);
+        setInterimTranscript("");
+      }
+
+      let message: string;
+      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+        message =
+          "Microphone access denied. Allow microphone access in your browser address bar and try again.";
+      } else if (event.error === "audio-capture") {
+        message = "No microphone detected. Check your microphone connection and try again.";
+      } else if (event.error === "network") {
+        message =
+          "Browser speech service is blocked on this network. Please try typing your answer or allow microphone recording.";
+      } else {
+        message = `Microphone error: ${event.error}`;
+      }
       onErrorRef.current?.(message);
-      setIsRecording(false);
     };
 
-    // ── End handler — auto-restart for Chrome's ~60s limit ─────────────────
     recognition.onend = () => {
-      setInterimTranscript("");
-      if (!stoppedIntentionallyRef.current) {
-        // Unexpected end — restart to keep continuous recording alive
+      if (isMountedRef.current) setInterimTranscript("");
+      if (!stoppedIntentionallyRef.current && recognitionRef.current === recognition) {
         try {
           recognition.start();
         } catch {
-          // Already restarting or stopped — ignore
-          setIsRecording(false);
+          stoppedIntentionallyRef.current = true;
+          recognitionRef.current = null;
+          isRecordingRef.current = false;
+          if (isMountedRef.current) setIsRecording(false);
         }
       }
     };
 
     return recognition;
-  }, [isSupported, lang]);
+  }, [lang, resetWatchdog, appendFinalText, clearWatchdog, startMediaRecorder]);
 
   // ── Actions ────────────────────────────────────────────────────────────────
 
   const startListening = useCallback(() => {
-    if (!isSupported) {
-      onErrorRef.current?.("Speech recognition is not supported in this browser.");
+    if (isRecordingRef.current || isTranscribing) return;
+
+    const canUseWebSpeech = isWebSpeechAvailable() && !webSpeechNetworkBlocked;
+    const canUseRecorder = isMediaRecorderAvailable();
+
+    if (!canUseWebSpeech && !canUseRecorder) {
+      onErrorRef.current?.(
+        "Voice input is not supported in this browser. Please type your answer below."
+      );
       return;
     }
-    if (isRecording) return; // idempotent
+
+    // Use MediaRecorder directly when Web Speech isn't available or already failed with 'network'
+    if (!canUseWebSpeech) {
+      void startMediaRecorder();
+      return;
+    }
 
     stoppedIntentionallyRef.current = false;
+    activeModeRef.current = "speech";
+    setMode("speech");
 
-    // Reuse or create recognition instance
-    if (!recognitionRef.current) {
-      recognitionRef.current = createRecognition();
+    // Always start with a fresh SpeechRecognition instance to avoid InvalidStateError
+    const recognition = createRecognition();
+    if (!recognition) {
+      if (canUseRecorder) {
+        void startMediaRecorder();
+      } else {
+        onErrorRef.current?.("Speech recognition is not supported in this browser.");
+      }
+      return;
     }
+    recognitionRef.current = recognition;
 
     try {
-      recognitionRef.current?.start();
+      recognition.start();
+      isRecordingRef.current = true;
       setIsRecording(true);
-      resetWatchdog(); // Start 30s watchdog — auto-stops stuck recognition (F16)
+      resetWatchdog();
     } catch {
-      onErrorRef.current?.("Failed to start microphone. Check browser permissions.");
+      recognitionRef.current = null;
+      stoppedIntentionallyRef.current = true;
+      if (canUseRecorder) {
+        void startMediaRecorder();
+      } else {
+        onErrorRef.current?.("Failed to start microphone. Check browser permissions.");
+      }
     }
-  }, [isSupported, isRecording, createRecognition, resetWatchdog]);
+  }, [isTranscribing, createRecognition, resetWatchdog, startMediaRecorder]);
 
   const stopListening = useCallback(() => {
-    if (!isRecording) return; // idempotent
+    if (!isRecordingRef.current) return;
 
-    clearWatchdog(); // Clear watchdog on intentional stop (F16)
+    if (activeModeRef.current === "recorder") {
+      clearRecorderMaxTimer();
+      const recorder = mediaRecorderRef.current;
+      if (recorder && recorder.state !== "inactive") {
+        try {
+          recorder.stop(); // triggers onstop -> transcribeRecordedBlob
+        } catch {
+          releaseMediaStream();
+          mediaRecorderRef.current = null;
+          isRecordingRef.current = false;
+          setIsRecording(false);
+        }
+      } else {
+        releaseMediaStream();
+        isRecordingRef.current = false;
+        setIsRecording(false);
+      }
+      return;
+    }
+
+    clearWatchdog();
     stoppedIntentionallyRef.current = true;
-    recognitionRef.current?.stop();
+    try {
+      recognitionRef.current?.stop();
+    } catch {}
     recognitionRef.current = null;
+    isRecordingRef.current = false;
     setIsRecording(false);
     setInterimTranscript("");
-  }, [isRecording, clearWatchdog]);
+  }, [clearWatchdog, clearRecorderMaxTimer, releaseMediaStream]);
 
   const clearTranscript = useCallback(() => {
     accumulatedRef.current = "";
@@ -236,14 +547,21 @@ export function useMicInput(options: UseMicInputOptions = {}): UseMicInput {
     onTranscriptChangeRef.current?.("");
   }, []);
 
-  // ── Exposed interface ──────────────────────────────────────────────────────
+  const syncTranscript = useCallback((text: string) => {
+    accumulatedRef.current = text;
+    setTranscript(text);
+  }, []);
+
   return {
     isRecording,
+    isTranscribing,
+    mode,
     transcript,
     interimTranscript,
     isSupported,
     startListening,
     stopListening,
     clearTranscript,
+    syncTranscript,
   };
 }

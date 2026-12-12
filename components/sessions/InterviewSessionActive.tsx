@@ -319,7 +319,7 @@ export default function InterviewSessionActive({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.sessionComplete]);
 
-  // ── Mic toggle — uses Web Speech API via useMicInput ────────────────────
+  // ── Mic toggle — preserves existing answer across pause/resume ──────────
   const toggleMic = useCallback(() => {
     setMicError(null);
     if (mic.isRecording) {
@@ -327,11 +327,18 @@ export default function InterviewSessionActive({
     } else {
       // STT/TTS coordination: stop any playing Resonance™ audio before mic starts
       stopCurrentAudioRef.current();
-      // Clear previous transcript so a fresh answer starts clean
-      mic.clearTranscript();
+      // Keep any existing typed/spoken text and append new voice input to it
+      mic.syncTranscript(session.userAnswer);
       mic.startListening();
     }
-  }, [mic]);
+  }, [mic, session.userAnswer]);
+
+  // Clear mic accumulator when moving to a new question
+  useEffect(() => {
+    mic.syncTranscript("");
+    setMicError(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session.currentQuestionNumber]);
 
   // Stop mic when answer is submitted or session moves to feedback
   useEffect(() => {
@@ -343,6 +350,7 @@ export default function InterviewSessionActive({
   // ── Derived state ─────────────────────────────────────────────────────────
 
   const canSubmit =
+    !mic.isTranscribing &&
     (session.state === "question" || session.state === "recording") &&
     session.userAnswer.trim().length > 0;
 
@@ -581,7 +589,8 @@ export default function InterviewSessionActive({
             <MicButton
               isRecording={micEnabled}
               isDisabled={
-                session.state !== "question" && session.state !== "recording"
+                mic.isTranscribing ||
+                (session.state !== "question" && session.state !== "recording")
               }
               onToggle={toggleMic}
             />
@@ -589,16 +598,26 @@ export default function InterviewSessionActive({
             {/* GROVE: WaveformVisualizer — recording pulse animation */}
             <div className="flex-1 max-w-[200px]">
               <WaveformVisualizer
-                state={micEnabled ? "recording" : toWaveformState(session.state)}
+                state={
+                  mic.isTranscribing
+                    ? "processing"
+                    : micEnabled
+                    ? "recording"
+                    : toWaveformState(session.state)
+                }
                 height={40}
                 barCount={16}
               />
             </div>
 
             {/* State label */}
-            <span className="text-edge/40 text-xs w-20 text-right">
-              {micEnabled
-                ? mic.interimTranscript
+            <span className="text-edge/50 text-xs w-28 text-right">
+              {mic.isTranscribing
+                ? "Transcribing…"
+                : micEnabled
+                ? mic.mode === "recorder"
+                  ? "Recording… tap stop"
+                  : mic.interimTranscript
                   ? "🎤 Listening…"
                   : "Recording…"
                 : session.state === "processing"
@@ -646,11 +665,22 @@ export default function InterviewSessionActive({
               /* Active: editable textarea */
               <>
                 <textarea
-                  value={session.userAnswer}
-                  onChange={(e) => session.setUserAnswer(e.target.value)}
+                  value={
+                    mic.interimTranscript
+                      ? `${session.userAnswer ? `${session.userAnswer.trimEnd()} ` : ""}${mic.interimTranscript}`
+                      : session.userAnswer
+                  }
+                  onChange={(e) => {
+                    session.setUserAnswer(e.target.value);
+                    mic.syncTranscript(e.target.value);
+                  }}
                   placeholder={
                     session.state === "loading"
                       ? "Preparing your question…"
+                      : mic.isTranscribing
+                      ? "Transcribing your recorded answer…"
+                      : micEnabled && mic.mode === "recorder"
+                      ? "Recording your voice… tap the red stop button above when finished to transcribe."
                       : mic.isSupported
                       ? "Tap the mic above to speak your answer, or type here…"
                       : "Type your response here…"
@@ -658,7 +688,8 @@ export default function InterviewSessionActive({
                   disabled={
                     session.state === "loading" ||
                     session.state === "processing" ||
-                    session.state === "idle"
+                    session.state === "idle" ||
+                    mic.isTranscribing
                   }
                   className={[
                     "w-full h-full min-h-[200px] lg:min-h-[280px]",
