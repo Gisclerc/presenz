@@ -139,7 +139,7 @@ export default function AboutPage() {
                   tag: "PERFORM UNDER PRESSURE",
                   desc: "High-stakes simulation. Real-time pressure training.",
                   color: "text-cleared",
-                  href: "/products/c3st",
+                  href: "/products/learning",
                 },
               ].map((item) => (
                 <Link

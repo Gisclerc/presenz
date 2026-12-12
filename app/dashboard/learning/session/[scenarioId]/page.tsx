@@ -318,7 +318,7 @@ export default function C3STSessionPage() {
     return (
       <div className="max-w-2xl mx-auto px-4 py-12 text-center">
         <p className="text-clean">Scenario not found.</p>
-        <Link href="/dashboard/c3st" className="text-signal text-sm mt-4 inline-block">
+        <Link href="/dashboard/learning" className="text-signal text-sm mt-4 inline-block">
           ← Back to Scenarios
         </Link>
       </div>
@@ -504,7 +504,7 @@ export default function C3STSessionPage() {
     return (
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12">
         <Link
-          href="/dashboard/c3st"
+          href="/dashboard/learning"
           className="inline-flex items-center gap-2 text-edge text-sm hover:text-clean transition-colors mb-8"
         >
           <ArrowLeft size={14} /> Back to Learning
@@ -735,7 +735,7 @@ export default function C3STSessionPage() {
             <RefreshCw size={14} /> Try Again
           </button>
           <Link
-            href="/dashboard/c3st"
+            href="/dashboard/learning"
             className="flex-1 flex items-center justify-center gap-2 font-bold py-3 rounded-full text-sm text-white transition-all"
             style={{ backgroundColor: scenario.color }}
           >

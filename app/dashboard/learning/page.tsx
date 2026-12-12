@@ -270,7 +270,7 @@ export default function C3STPage() {
                 </Link>
               ) : (
                 <Link
-                  href={`/dashboard/c3st/session/${selected.id}`}
+                  href={`/dashboard/learning/session/${selected.id}`}
                   className="w-full inline-flex items-center justify-center gap-2 font-bold py-4 rounded-full transition-all text-white"
                   style={{ backgroundColor: selected.color }}
                 >

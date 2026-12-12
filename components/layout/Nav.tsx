@@ -11,7 +11,7 @@ const navLinks = [
   { href: "/platform", label: "Platform" },
   { href: "/products/landit", label: "Recruitment" },
   { href: "/products/orate", label: "Development" },
-  { href: "/products/c3st", label: "Learning" },
+  { href: "/products/learning", label: "Learning" },
   { href: "/pricing", label: "Pricing" },
 ];
 

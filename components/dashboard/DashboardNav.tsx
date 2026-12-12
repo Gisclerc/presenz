@@ -7,7 +7,7 @@ const navItems = [
   { href: "/dashboard", label: "Overview", exact: true },
   { href: "/dashboard/landit", label: "Recruitment", color: "#1A6EFF" },
   { href: "/dashboard/orate", label: "Development", color: "#C8C8C8" },
-  { href: "/dashboard/c3st", label: "Learning", color: "#22C55E" },
+  { href: "/dashboard/learning", label: "Learning", color: "#22C55E" },
   { href: "/dashboard/profile", label: "My Profile", color: "#F59E0B", exact: true },
   { href: "/dashboard/settings", label: "Settings", color: "#C8C8C8", exact: true },
 ];

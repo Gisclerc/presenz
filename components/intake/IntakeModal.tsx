@@ -43,7 +43,13 @@ export default function IntakeModal({
       }`}
       role="dialog"
       aria-modal="true"
-      aria-label={`${module} intake form`}
+      aria-label={`${
+        module === "c3st"
+          ? "Learning"
+          : module === "landit"
+          ? "Recruitment"
+          : "Development"
+      } intake form`}
     >
       {/* Backdrop */}
       <div

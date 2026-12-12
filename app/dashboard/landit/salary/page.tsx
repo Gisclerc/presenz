@@ -327,7 +327,7 @@ export default function SalaryResearchPage() {
               Head to Learning and run the Offer Negotiation simulation with your real numbers.
             </p>
             <Link
-              href="/dashboard/c3st/session/negotiation"
+              href="/dashboard/learning/session/negotiation"
               className="inline-flex items-center gap-2 bg-signal hover:bg-depth text-white font-bold px-5 py-2.5 rounded-full text-sm transition-all"
             >
               Practice Negotiation <span>→</span>

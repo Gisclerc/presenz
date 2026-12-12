@@ -29,7 +29,7 @@ const pillars = [
     label: "PERFORM UNDER PRESSURE",
     app: "Learning",
     description: "Pressure training. High-stakes scenarios.",
-    href: "/products/c3st",
+    href: "/products/learning",
     color: "#22C55E",
   },
 ];

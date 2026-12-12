@@ -9,7 +9,7 @@ const footerLinks = {
   Apps: [
     { href: "/products/landit", label: "Recruitment" },
     { href: "/products/orate", label: "Development" },
-    { href: "/products/c3st", label: "Learning" },
+    { href: "/products/learning", label: "Learning" },
   ],
   Company: [
     { href: "/about", label: "About" },

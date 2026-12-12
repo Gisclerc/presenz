@@ -35,6 +35,26 @@ const nextConfig = {
     },
   },
 
+  async redirects() {
+    return [
+      {
+        source: "/dashboard/c3st",
+        destination: "/dashboard/learning",
+        permanent: true,
+      },
+      {
+        source: "/dashboard/c3st/:path*",
+        destination: "/dashboard/learning/:path*",
+        permanent: true,
+      },
+      {
+        source: "/products/c3st",
+        destination: "/products/learning",
+        permanent: true,
+      },
+    ];
+  },
+
   async headers() {
     return [
       {

@@ -31,7 +31,7 @@ const apps = [
     tagline: "PERFORM",
     description:
       "Pressure simulation. Cognitive stress tests. High-stakes scenarios. Perform when it counts.",
-    href: "/products/c3st",
+    href: "/products/learning",
     colorHex: "#22C55E",
     features: ["Scenario simulation", "Pressure testing", "Decision analysis"],
   },

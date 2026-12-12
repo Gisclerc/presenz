@@ -163,7 +163,7 @@ export default function OratePage() {
           </div>
           <p className="text-edge/50 text-xs mt-4">
             Ready to put it under pressure?{" "}
-            <Link href="/products/c3st" className="text-signal hover:underline">
+            <Link href="/products/learning" className="text-signal hover:underline">
               Try Learning →
             </Link>
           </p>
