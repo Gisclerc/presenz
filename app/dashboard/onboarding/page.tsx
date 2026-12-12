@@ -20,6 +20,13 @@ type InviteStatus = "idle" | "validating" | "valid" | "invalid" | "expired";
 // Individual flow steps
 // ─────────────────────────────────────────────────────────────────────────────
 
+const STUDENT_GOAL_OPTION = {
+  value: "academic_entrance",
+  label: "Academic Entrance Interview",
+  description: "Ace college, graduate, medical, law, or MBA admissions interviews.",
+  icon: "/icons/onboarding-student.png",
+};
+
 const individualSteps = [
   {
     id: "identity",
@@ -303,6 +310,7 @@ export default function OnboardingPage() {
     // Individual flow
     if (currentStep === 1) {
       const goalToModules: Record<string, string[]> = {
+        academic_entrance: ["c3st", "landit"],
         get_hired: ["landit"],
         improve_speaking: ["orate"],
         perform_under_pressure: ["c3st"],
@@ -536,6 +544,7 @@ export default function OnboardingPage() {
             {step.id === "modules"
               ? (() => {
                   const goalSubtitleMap: Record<string, string> = {
+                    academic_entrance: "Learning & Recruitment are pre-selected for Academic Entrance Interview prep. You can add more.",
                     get_hired: "Recruitment is pre-selected based on your goal. You can add more.",
                     improve_speaking: "Development is pre-selected based on your goal. You can add more.",
                     perform_under_pressure: "Learning is pre-selected based on your goal. You can add more.",
@@ -576,9 +585,12 @@ export default function OnboardingPage() {
                 ].map((opt) => (
                   <button
                     key={opt.value}
-                    onClick={() =>
-                      setAnswers((prev) => ({ ...prev, role: opt.value }))
-                    }
+                    onClick={() => {
+                      setAnswers((prev) => ({ ...prev, role: opt.value }));
+                      if (opt.value !== "student" && selectedGoal === "academic_entrance") {
+                        setSelectedGoal(null);
+                      }
+                    }}
                     className={`p-4 rounded-xl border text-center transition-all duration-200 ${
                       answers.role === opt.value
                         ? "bg-signal/10 border-signal text-clean"
@@ -599,11 +611,16 @@ export default function OnboardingPage() {
         {/* Step 2: Goal */}
         {step.id === "goal" && step.options && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-10">
-            {step.options.map((opt) => (
+            {(answers.role === "student"
+              ? [STUDENT_GOAL_OPTION, ...step.options]
+              : step.options
+            ).map((opt) => (
               <button
                 key={opt.value}
                 onClick={() => setSelectedGoal(opt.value)}
                 className={`p-5 rounded-xl border text-left transition-all duration-200 ${
+                  opt.value === "academic_entrance" ? "sm:col-span-2" : ""
+                } ${
                   selectedGoal === opt.value
                     ? "bg-signal/10 border-signal"
                     : "bg-chamber/40 border-edge/10 hover:border-edge/30 hover:bg-chamber/60"

@@ -40,6 +40,8 @@ interface UserProfile {
   accountType: AccountType;
   orgId: string | null;
   planTier: string;
+  role?: string | null;
+  primaryGoal?: string | null;
   onboardingComplete: boolean;
   readinessScore: string;
   landitScore: string;
@@ -116,7 +118,7 @@ const modules = [
     ctas: [
       { label: "Resume Analysis", href: "/dashboard/landit/resume" },
       { label: "Cover Letter", href: "/dashboard/landit/cover" },
-      { label: "Recruitment", href: "/dashboard/landit/interview" },
+      { label: "Mock Interview", href: "/dashboard/landit/interview" },
     ],
     stat: "3 tools",
   },
@@ -215,6 +217,37 @@ function DashboardContent({
           Your readiness score updates after every session. Keep training.
         </p>
       </div>
+
+      {/* Academic Entrance Interview Quick-Start (shown for Students / Academic goal) */}
+      {(profile?.primaryGoal === "academic_entrance" || profile?.role === "student") && (
+        <div className="mb-8 p-6 rounded-2xl bg-cleared/10 border border-cleared/25 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div>
+            <span className="text-cleared text-xs font-black uppercase tracking-widest block mb-1">
+              Student Path · Academic Entrance Interview
+            </span>
+            <h2 className="text-clean font-black text-lg mb-1">
+              Ready to practice your admissions interview?
+            </h2>
+            <p className="text-edge text-xs max-w-xl">
+              Run a realistic alumni admissions simulation or practice structured academic interview questions with instant AI scoring.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2.5 flex-shrink-0">
+            <Link
+              href="/dashboard/learning/session/college-interview"
+              className="inline-flex items-center gap-2 bg-cleared hover:bg-cleared/90 text-obsidian font-bold px-4 py-2.5 rounded-full text-xs transition-all"
+            >
+              Admissions Simulation <ArrowRight size={13} />
+            </Link>
+            <Link
+              href="/dashboard/landit/interview?preset=academic"
+              className="inline-flex items-center gap-2 border border-cleared/40 text-clean hover:bg-cleared/10 font-semibold px-4 py-2.5 rounded-full text-xs transition-all"
+            >
+              Academic Mock Interview <ArrowRight size={13} />
+            </Link>
+          </div>
+        </div>
+      )}
 
       {/* Readiness Score Widget */}
       <div className="mb-8 p-8 rounded-2xl bg-chamber/60 border border-signal/20 relative overflow-hidden">

@@ -35,6 +35,7 @@ const industries = [
   "Product Management",
   "Design / UX",
   "Data / Analytics",
+  "Academic / Admissions",
   "Other",
 ];
 
@@ -176,6 +177,18 @@ export default function InterviewPrepPage() {
   }, []);
 
   useEffect(() => {
+    // Support ?preset=academic deep-link for Student Academic Entrance Interview prep
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("preset") === "academic") {
+        setJobTitle((prev) => prev || "Academic Entrance / Admissions Applicant");
+        setSelectedIndustry((prev) => prev || "Academic / Admissions");
+        setSelectedRole((prev) => prev || "Student / Internship");
+        setSelectedType("behavioral");
+        return;
+      }
+    }
+
     let foundLocal = false;
     try {
       const raw = localStorage.getItem("presenz_intake_landit");
