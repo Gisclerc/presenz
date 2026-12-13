@@ -4,6 +4,10 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import {
+  ConsolidatedSummarySection,
+  type ConsolidatedInterviewSummary,
+} from "@/components/sessions/InterviewResultsLayout";
 
 export const metadata: Metadata = {
   title: "Session Review — Presenz",
@@ -22,6 +26,7 @@ interface SessionDetail {
   turnCount: number;
   finalScore: number | null;
   conversationHistory: ConversationTurn[];
+  consolidatedSummary?: ConsolidatedInterviewSummary | null;
   createdAt: string;
   completedAt: string | null;
   metadata: Record<string, any>;
@@ -177,6 +182,18 @@ export default async function SessionReviewPage({
             </p>
           </div>
         </div>
+
+        {/* Consolidated Post-Interview Summary (if saved for Recruitment sessions) */}
+        {sessionData.consolidatedSummary &&
+          Array.isArray(sessionData.consolidatedSummary.strengths) &&
+          Array.isArray(sessionData.consolidatedSummary.improvements) && (
+            <div className="mb-8">
+              <ConsolidatedSummarySection
+                summary={sessionData.consolidatedSummary}
+                questionCount={sessionData.turnCount}
+              />
+            </div>
+          )}
 
         {/* Conversation Transcript */}
         <div className="p-6 rounded-xl bg-chamber/60 border border-cleared/10">

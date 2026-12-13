@@ -329,14 +329,16 @@ export default function InterviewPrepPage() {
       const resultsData = {
         jobTitle: effectiveJobTitle,
         industry: effectiveIndustry,
+        level: selectedRole,
         sessionType: selectedType || "behavioral",
+        intakeContext: intakeContext ?? undefined,
         records,
         sessionId: summary?.sessionId ?? null,
       };
       sessionStorage.setItem("presenz_interview_results", JSON.stringify(resultsData));
       router.push("/dashboard/landit/interview/results");
     },
-    [effectiveJobTitle, effectiveIndustry, selectedType, router]
+    [effectiveJobTitle, effectiveIndustry, selectedRole, selectedType, intakeContext, router]
   );
 
   if (isLoaded && !userId) {
@@ -368,7 +370,9 @@ export default function InterviewPrepPage() {
           const resultsData = {
             jobTitle: effectiveJobTitle,
             industry: effectiveIndustry,
+            level: selectedRole,
             sessionType: selectedType || "behavioral",
+            intakeContext: intakeContext ?? undefined,
             records,
             sessionId: sessionId ?? null,
           };

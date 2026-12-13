@@ -1,20 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import InterviewResultsLayout from "@/components/sessions/InterviewResultsLayout";
-import {
-  ArrowLeft,
-  ChevronDown,
-  ChevronUp,
-  RotateCcw,
-  LayoutDashboard,
-  Star,
-  MessageSquare,
-  Target,
-  Zap,
-} from "lucide-react";
+import InterviewResultsLayout, {
+  type ConsolidatedInterviewSummary,
+} from "@/components/sessions/InterviewResultsLayout";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -37,191 +27,12 @@ interface QuestionRecord {
 interface ResultsData {
   jobTitle: string;
   industry: string;
+  level?: string;
   sessionType: string;
+  intakeContext?: Record<string, unknown>;
   records: QuestionRecord[];
   sessionId?: string | null;
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Score helpers
-// ─────────────────────────────────────────────────────────────────────────────
-
-function computeOverallScore(records: QuestionRecord[]): number {
-  const scoredRecords = records.filter((r) => r.scores !== null);
-  if (!scoredRecords.length) return 0;
-  const total = scoredRecords.reduce((acc, r) => {
-    const s = r.scores!;
-    return acc + (s.star + s.clarity + s.specificity + s.relevance) / 4;
-  }, 0);
-  return Math.round((total / scoredRecords.length) * 10);
-}
-
-function scoreColor(score: number): string {
-  if (score >= 80) return "text-cleared";
-  if (score >= 60) return "text-signal";
-  if (score >= 40) return "text-amber-400";
-  return "text-flag";
-}
-
-function scoreBg(score: number): string {
-  if (score >= 80) return "bg-cleared/10 border-cleared/20";
-  if (score >= 60) return "bg-signal/10 border-signal/20";
-  if (score >= 40) return "bg-amber-400/10 border-amber-400/20";
-  return "bg-flag/10 border-flag/20";
-}
-
-function scoreLabel(score: number): string {
-  if (score >= 85) return "Excellent";
-  if (score >= 70) return "Strong";
-  if (score >= 55) return "Good";
-  if (score >= 40) return "Fair";
-  return "Needs Practice";
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Sub-components
-// ─────────────────────────────────────────────────────────────────────────────
-
-function ScoreBar({
-  label,
-  value,
-  icon,
-}: {
-  label: string;
-  value: number;
-  icon: React.ReactNode;
-}) {
-  const pct = Math.round((value / 10) * 100);
-  return (
-    <div>
-      <div className="flex items-center justify-between mb-1.5">
-        <div className="flex items-center gap-1.5 text-edge/80 text-xs font-semibold">
-          {icon}
-          {label}
-        </div>
-        <span className="text-clean text-xs font-bold font-mono">{value}/10</span>
-      </div>
-      <div className="h-2 bg-edge/10 rounded-full overflow-hidden">
-        <div
-          className="h-full rounded-full transition-all duration-700"
-          style={{
-            width: `${pct}%`,
-            backgroundColor:
-              pct >= 70 ? "#22C55E" : pct >= 50 ? "#1A6EFF" : pct >= 35 ? "#F59E0B" : "#EF4444",
-          }}
-        />
-      </div>
-    </div>
-  );
-}
-
-function QuestionAccordion({
-  record,
-  index,
-}: {
-  record: QuestionRecord;
-  index: number;
-}) {
-  const [open, setOpen] = useState(false);
-  const avgScore = record.scores
-    ? Math.round(
-        ((record.scores.star +
-          record.scores.clarity +
-          record.scores.specificity +
-          record.scores.relevance) /
-          4) *
-          10
-      )
-    : null;
-
-  return (
-    <div className="rounded-2xl border border-edge/10 bg-chamber/30 overflow-hidden">
-      <button
-        onClick={() => setOpen((p) => !p)}
-        className="w-full flex items-center justify-between px-5 py-4 text-left hover:bg-chamber/50 transition-colors"
-      >
-        <div className="flex items-center gap-3 flex-1 min-w-0">
-          <span className="text-signal text-xs font-black uppercase tracking-widest shrink-0">
-            Q{index + 1}
-          </span>
-          <span className="text-clean text-sm font-semibold truncate">
-            {record.questionText}
-          </span>
-        </div>
-        <div className="flex items-center gap-3 shrink-0 ml-4">
-          {avgScore !== null && (
-            <span
-              className={`text-sm font-black font-mono ${scoreColor(avgScore)}`}
-            >
-              {avgScore}
-            </span>
-          )}
-          {open ? (
-            <ChevronUp size={14} className="text-edge" />
-          ) : (
-            <ChevronDown size={14} className="text-edge" />
-          )}
-        </div>
-      </button>
-
-      {open && (
-        <div className="px-5 pb-5 space-y-4 border-t border-edge/10 pt-4">
-          {/* User answer */}
-          <div>
-            <p className="text-edge/60 text-xs font-semibold uppercase tracking-wider mb-2">
-              Your Answer
-            </p>
-            <p className="text-clean/80 text-sm leading-relaxed bg-obsidian/40 rounded-xl p-4">
-              {record.userAnswer || <span className="text-edge/40 italic">No answer recorded</span>}
-            </p>
-          </div>
-
-          {/* Feedback */}
-          {record.feedback && (
-            <div>
-              <p className="text-edge/60 text-xs font-semibold uppercase tracking-wider mb-2">
-                AI Feedback
-              </p>
-              <p className="text-clean/80 text-sm leading-relaxed bg-signal/5 border border-signal/10 rounded-xl p-4">
-                {record.feedback}
-              </p>
-            </div>
-          )}
-
-          {/* Scores */}
-          {record.scores && (
-            <div>
-              <p className="text-edge/60 text-xs font-semibold uppercase tracking-wider mb-3">
-                Score Breakdown
-              </p>
-              <div className="space-y-3">
-                <ScoreBar
-                  label="STAR Structure"
-                  value={record.scores.star}
-                  icon={<Star size={11} />}
-                />
-                <ScoreBar
-                  label="Clarity"
-                  value={record.scores.clarity}
-                  icon={<MessageSquare size={11} />}
-                />
-                <ScoreBar
-                  label="Specificity"
-                  value={record.scores.specificity}
-                  icon={<Target size={11} />}
-                />
-                <ScoreBar
-                  label="Relevance"
-                  value={record.scores.relevance}
-                  icon={<Zap size={11} />}
-                />
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
+  consolidatedSummary?: ConsolidatedInterviewSummary | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -229,21 +40,108 @@ function QuestionAccordion({
 // ─────────────────────────────────────────────────────────────────────────────
 
 export default function InterviewResultsPage() {
-  const router = useRouter();
   const [results, setResults] = useState<ResultsData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [consolidatedSummary, setConsolidatedSummary] =
+    useState<ConsolidatedInterviewSummary | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+  const fetchedForSessionRef = useRef<string | null>(null);
 
   useEffect(() => {
     const raw = sessionStorage.getItem("presenz_interview_results");
     if (raw) {
       try {
-        setResults(JSON.parse(raw));
+        const parsed = JSON.parse(raw) as ResultsData;
+        setResults(parsed);
+        if (parsed.consolidatedSummary) {
+          setConsolidatedSummary(parsed.consolidatedSummary);
+        }
       } catch {
         // ignore parse errors
       }
     }
     setLoading(false);
   }, []);
+
+  const fetchConsolidatedSummary = useCallback(async (data: ResultsData) => {
+    if (!data.records || data.records.length === 0) return;
+
+    setSummaryLoading(true);
+    setSummaryError(null);
+
+    try {
+      const response = await fetch("/api/landit/interview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "summary",
+          session_id: data.sessionId ?? undefined,
+          records: data.records,
+          jobTitle: data.jobTitle,
+          industry: data.industry,
+          level: data.level,
+          interviewType: data.sessionType,
+          intakeContext: data.intakeContext,
+        }),
+      });
+
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({ error: "Summary generation failed" }));
+        throw new Error(err.error ?? `HTTP ${response.status}`);
+      }
+
+      const json = (await response.json()) as {
+        summary?: ConsolidatedInterviewSummary;
+      };
+
+      if (!json.summary) {
+        throw new Error("No summary returned from server");
+      }
+
+      setConsolidatedSummary(json.summary);
+
+      // Cache summary in sessionStorage so refreshes don't re-generate
+      try {
+        const updated: ResultsData = {
+          ...data,
+          consolidatedSummary: json.summary,
+        };
+        sessionStorage.setItem("presenz_interview_results", JSON.stringify(updated));
+      } catch {
+        // ignore storage quota errors
+      }
+
+      // Persist summary into presenz_sessions (non-fatal)
+      if (data.sessionId) {
+        fetch("/api/landit/interview/session", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sessionId: data.sessionId,
+            consolidatedSummary: json.summary,
+          }),
+        }).catch(() => {});
+      }
+    } catch (err) {
+      setSummaryError(
+        err instanceof Error ? err.message : "Could not generate consolidated summary."
+      );
+    } finally {
+      setSummaryLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!results || !results.records || results.records.length === 0) return;
+    if (results.consolidatedSummary) return;
+
+    const sessionKey = `${results.sessionId ?? "local"}:${results.records.length}`;
+    if (fetchedForSessionRef.current === sessionKey) return;
+    fetchedForSessionRef.current = sessionKey;
+
+    fetchConsolidatedSummary(results);
+  }, [results, fetchConsolidatedSummary]);
 
   if (loading) {
     return (
@@ -329,8 +227,11 @@ export default function InterviewResultsPage() {
   const layoutData = {
     sessionId: results.sessionId ?? "local",
     sessionType: sessionTypeLabel,
+    jobTitle: results.jobTitle,
+    industry: results.industry,
     overallScore,
     aggregateScores,
+    consolidatedSummary,
     questions: results.records.map((r, i) => ({
       id: `q-${i}`,
       questionText: r.questionText,
@@ -345,5 +246,12 @@ export default function InterviewResultsPage() {
     })),
   };
 
-  return <InterviewResultsLayout sessionData={layoutData} />;
+  return (
+    <InterviewResultsLayout
+      sessionData={layoutData}
+      summaryLoading={summaryLoading}
+      summaryError={summaryError}
+      onRetrySummary={() => fetchConsolidatedSummary(results)}
+    />
+  );
 }

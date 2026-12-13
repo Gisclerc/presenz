@@ -35,6 +35,7 @@ export async function GET(
         turn_count, 
         overall_score,
         conversation_history,
+        feedback,
         created_at,
         completed_at,
         metadata
@@ -47,6 +48,18 @@ export async function GET(
       return NextResponse.json({ error: "Session not found" }, { status: 404 });
     }
 
+    const parseJsonSafe = <T,>(value: unknown, fallback: T): T => {
+      if (value === null || value === undefined) return fallback;
+      if (typeof value === "string") {
+        try {
+          return JSON.parse(value) as T;
+        } catch {
+          return fallback;
+        }
+      }
+      return value as T;
+    };
+
     const row = result.rows[0];
     const sessionData = {
       id: row.id,
@@ -55,10 +68,11 @@ export async function GET(
       status: row.status,
       turnCount: row.turn_count,
       finalScore: row.overall_score ? parseFloat(row.overall_score) : null,
-      conversationHistory: row.conversation_history ? JSON.parse(row.conversation_history) : [],
+      conversationHistory: parseJsonSafe(row.conversation_history, []),
+      consolidatedSummary: parseJsonSafe(row.feedback, null),
       createdAt: row.created_at,
       completedAt: row.completed_at,
-      metadata: row.metadata ? JSON.parse(row.metadata) : {},
+      metadata: parseJsonSafe(row.metadata, {}),
     };
 
     return NextResponse.json(sessionData);

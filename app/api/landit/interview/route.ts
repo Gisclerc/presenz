@@ -4,10 +4,11 @@
 // Sprint R1 · 2026-08-13 (timeout protection, quota enforcement)
 // Updated: structured tool-based evaluation scoring + calibrated rubric + full context
 //
-// Interview session API. Three actions:
+// Interview session API. Four actions:
 //   start         → generates first question, returns session_id + question
 //   evaluate      → evaluates user answer, returns feedback + validated scores
 //   next_question → generates next question using full role context + history
+//   summary       → generates consolidated post-interview debrief across all answers
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Vercel/Next.js: allow up to 60s for Gemini responses
@@ -78,7 +79,51 @@ interface ValidatedScores {
   relevance: number;
 }
 
-type RequestPayload = StartPayload | EvaluatePayload | NextQuestionPayload;
+interface SummaryQuestionInput {
+  questionText: string;
+  userAnswer: string;
+  feedback?: string | null;
+  scores?: ValidatedScores | null;
+}
+
+interface SummaryPayload {
+  action: "summary";
+  session_id?: string | null;
+  records: SummaryQuestionInput[];
+  jobTitle?: string;
+  industry?: string;
+  level?: string;
+  interviewType?: InterviewType;
+  intakeContext?: LandItIntakeData;
+}
+
+export interface ConsolidatedSummaryStrength {
+  title: string;
+  detail: string;
+  dimension: string;
+}
+
+export interface ConsolidatedSummaryImprovement {
+  title: string;
+  detail: string;
+  dimension: string;
+  priority: "high" | "medium";
+}
+
+export interface ConsolidatedInterviewSummary {
+  headline: string;
+  readinessVerdict: string;
+  executiveSummary: string;
+  strengths: ConsolidatedSummaryStrength[];
+  improvements: ConsolidatedSummaryImprovement[];
+  nextSessionFocus: string;
+}
+
+type RequestPayload =
+  | StartPayload
+  | EvaluatePayload
+  | NextQuestionPayload
+  | SummaryPayload;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -589,6 +634,372 @@ Output only the next interview question.`;
   });
 }
 
+// ─── Action: summary ──────────────────────────────────────────────────────────
+
+const SUMMARY_RESPONSE_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    headline: {
+      type: "STRING",
+      description:
+        "One crisp, direct verdict sentence (max 18 words) summarizing the candidate's overall interview performance. Zero fluff; never say 'Good job' or 'Don't worry'.",
+    },
+    readinessVerdict: {
+      type: "STRING",
+      description:
+        "Short calibrated readiness label: 'Interview Ready', 'Close to Ready', 'Building Readiness', or 'Needs Foundation'.",
+    },
+    executiveSummary: {
+      type: "STRING",
+      description:
+        "2-3 sharp sentences synthesizing cross-question patterns across all answered questions, highlighting what separated their strongest answers from weaker ones.",
+    },
+    strengths: {
+      type: "ARRAY",
+      description:
+        "2 to 4 distinct things the candidate did well across the interview, grounded in specific answers.",
+      items: {
+        type: "OBJECT",
+        properties: {
+          title: {
+            type: "STRING",
+            description: "Crisp 2-5 word strength title.",
+          },
+          detail: {
+            type: "STRING",
+            description:
+              "1-2 direct sentences explaining what they executed well, referencing concrete evidence from their answers.",
+          },
+          dimension: {
+            type: "STRING",
+            description:
+              "Primary dimension: 'STAR Structure', 'Clarity', 'Specificity', 'Relevance', or 'Presence'.",
+          },
+        },
+        required: ["title", "detail", "dimension"],
+      },
+    },
+    improvements: {
+      type: "ARRAY",
+      description:
+        "2 to 4 concrete areas needing improvement across the interview, ordered from highest to moderate leverage.",
+      items: {
+        type: "OBJECT",
+        properties: {
+          title: {
+            type: "STRING",
+            description: "Crisp 2-5 word improvement area title.",
+          },
+          detail: {
+            type: "STRING",
+            description:
+              "1-2 direct sentences naming the recurring gap and the exact adjustment to make next time.",
+          },
+          dimension: {
+            type: "STRING",
+            description:
+              "Primary dimension: 'STAR Structure', 'Clarity', 'Specificity', 'Relevance', or 'Delivery'.",
+          },
+          priority: {
+            type: "STRING",
+            description: "Either 'high' or 'medium'.",
+          },
+        },
+        required: ["title", "detail", "dimension", "priority"],
+      },
+    },
+    nextSessionFocus: {
+      type: "STRING",
+      description:
+        "One concrete, immediately executable focus or drill for the candidate's next practice session (1-2 sentences).",
+    },
+  },
+  required: [
+    "headline",
+    "readinessVerdict",
+    "executiveSummary",
+    "strengths",
+    "improvements",
+    "nextSessionFocus",
+  ],
+};
+
+function computeSummaryStats(records: SummaryQuestionInput[]) {
+  const scored = records.filter((r) => r.scores != null);
+  if (scored.length === 0) {
+    return {
+      overallScore: 0,
+      star: 0,
+      clarity: 0,
+      specificity: 0,
+      relevance: 0,
+    };
+  }
+  const avg = (getter: (s: ValidatedScores) => number) =>
+    Math.round(
+      (scored.reduce((sum, r) => sum + getter(r.scores!), 0) / scored.length) *
+        10
+    ) / 10;
+
+  const star = avg((s) => s.star);
+  const clarity = avg((s) => s.clarity);
+  const specificity = avg((s) => s.specificity);
+  const relevance = avg((s) => s.relevance);
+  const overallScore = Math.round(((star + clarity + specificity + relevance) / 4) * 10);
+  return { overallScore, star, clarity, specificity, relevance };
+}
+
+function buildFallbackSummary(
+  records: SummaryQuestionInput[],
+  academic: boolean
+): ConsolidatedInterviewSummary {
+  const stats = computeSummaryStats(records);
+  const dimensions = [
+    {
+      label: "STAR Structure",
+      score: stats.star,
+      strengthDetail:
+        "You consistently organized your responses with clear framing from context to action and takeaway.",
+      gapDetail:
+        "Tighten your answer arc: open with brief context, spend the core on your personal actions, and close with the outcome.",
+    },
+    {
+      label: "Clarity",
+      score: stats.clarity,
+      strengthDetail:
+        "Your delivery stayed coherent and easy to follow across multiple questions without losing the thread.",
+      gapDetail:
+        "Lead with a direct one-sentence thesis before adding context so your main point lands immediately.",
+    },
+    {
+      label: "Specificity",
+      score: stats.specificity,
+      strengthDetail: academic
+        ? "You grounded your answers in authentic personal experiences, classes, and concrete reflections."
+        : "You backed up claims with concrete examples, personal ownership, and tangible outcomes.",
+      gapDetail: academic
+        ? "Replace general statements with one specific class, project, club, or personal moment that proves your point."
+        : "Anchor every answer with at least one concrete example, specific action you owned, and measurable result.",
+    },
+    {
+      label: "Relevance",
+      score: stats.relevance,
+      strengthDetail:
+        "You stayed aligned with what each prompt actually asked and tailored your responses to the target setting.",
+      gapDetail:
+        "Tie each closing sentence explicitly back to the exact prompt and why it matters for your target role or program.",
+    },
+  ].sort((a, b) => b.score - a.score);
+
+  const topTwo = dimensions.slice(0, 2);
+  const bottomTwo = dimensions.slice(-2).reverse();
+
+  const readinessVerdict =
+    stats.overallScore >= 80
+      ? "Interview Ready"
+      : stats.overallScore >= 65
+      ? "Close to Ready"
+      : stats.overallScore >= 45
+      ? "Building Readiness"
+      : "Needs Foundation";
+
+  return {
+    headline:
+      stats.overallScore >= 75
+        ? `Strong baseline across ${records.length} questions, led by ${topTwo[0].label.toLowerCase()}.`
+        : `Clear areas to tighten across ${records.length} questions — start with ${bottomTwo[0].label.toLowerCase()}.`,
+    readinessVerdict,
+    executiveSummary: `Across ${records.length} evaluated ${
+      records.length === 1 ? "question" : "questions"
+    }, your overall calibrated score was ${stats.overallScore}/100. Your strongest performance appeared in ${
+      topTwo[0].label
+    } (${topTwo[0].score}/10), while ${bottomTwo[0].label} (${
+      bottomTwo[0].score
+    }/10) represents your highest-leverage upgrade before a live interview.`,
+    strengths: topTwo.map((d) => ({
+      title: `Consistent ${d.label}`,
+      detail: `${d.strengthDetail} (Averaged ${d.score}/10 across the session.)`,
+      dimension: d.label,
+    })),
+    improvements: bottomTwo.map((d, idx) => ({
+      title: `Sharpen ${d.label}`,
+      detail: `${d.gapDetail} (Averaged ${d.score}/10 across the session.)`,
+      dimension: d.label,
+      priority: idx === 0 ? "high" : "medium",
+    })),
+    nextSessionFocus: `Run one more 5-question round focused on raising ${bottomTwo[0].label} above 8/10 by preparing 3 concrete stories in advance and closing every answer with a clear outcome.`,
+  };
+}
+
+function normalizeSummary(
+  raw: Record<string, unknown> | null | undefined,
+  fallback: ConsolidatedInterviewSummary
+): ConsolidatedInterviewSummary {
+  if (!raw || typeof raw !== "object") return fallback;
+
+  const headline =
+    typeof raw.headline === "string" && raw.headline.trim()
+      ? raw.headline.trim()
+      : fallback.headline;
+
+  const readinessVerdict =
+    typeof raw.readinessVerdict === "string" && raw.readinessVerdict.trim()
+      ? raw.readinessVerdict.trim()
+      : fallback.readinessVerdict;
+
+  const executiveSummary =
+    typeof raw.executiveSummary === "string" && raw.executiveSummary.trim()
+      ? raw.executiveSummary.trim()
+      : fallback.executiveSummary;
+
+  const rawStrengths = Array.isArray(raw.strengths) ? raw.strengths : [];
+  const strengths: ConsolidatedSummaryStrength[] = rawStrengths
+    .filter((item): item is Record<string, unknown> => !!item && typeof item === "object")
+    .map((item) => ({
+      title: typeof item.title === "string" ? item.title.trim() : "",
+      detail: typeof item.detail === "string" ? item.detail.trim() : "",
+      dimension:
+        typeof item.dimension === "string" && item.dimension.trim()
+          ? item.dimension.trim()
+          : "Overall",
+    }))
+    .filter((item) => item.title && item.detail)
+    .slice(0, 4);
+
+  const rawImprovements = Array.isArray(raw.improvements) ? raw.improvements : [];
+  const improvements: ConsolidatedSummaryImprovement[] = rawImprovements
+    .filter((item): item is Record<string, unknown> => !!item && typeof item === "object")
+    .map((item, idx) => ({
+      title: typeof item.title === "string" ? item.title.trim() : "",
+      detail: typeof item.detail === "string" ? item.detail.trim() : "",
+      dimension:
+        typeof item.dimension === "string" && item.dimension.trim()
+          ? item.dimension.trim()
+          : "Overall",
+      priority: (item.priority === "high" || item.priority === "medium"
+        ? item.priority
+        : idx === 0
+        ? "high"
+        : "medium") as "high" | "medium",
+    }))
+    .filter((item) => item.title && item.detail)
+    .slice(0, 4);
+
+  const nextSessionFocus =
+    typeof raw.nextSessionFocus === "string" && raw.nextSessionFocus.trim()
+      ? raw.nextSessionFocus.trim()
+      : fallback.nextSessionFocus;
+
+  return {
+    headline,
+    readinessVerdict,
+    executiveSummary,
+    strengths: strengths.length > 0 ? strengths : fallback.strengths,
+    improvements: improvements.length > 0 ? improvements : fallback.improvements,
+    nextSessionFocus,
+  };
+}
+
+async function handleSummary(payload: SummaryPayload) {
+  const {
+    records,
+    jobTitle,
+    industry,
+    level,
+    interviewType,
+    intakeContext,
+  } = payload;
+
+  const contextPrefix = intakeContext ? buildLandItContext(intakeContext) : "";
+  const academic = isAcademicInterview(industry, jobTitle, level);
+  const calibration = academic ? getAcademicCalibration(industry, level) : null;
+  const stats = computeSummaryStats(records);
+  const fallback = buildFallbackSummary(records, academic);
+
+  const roleContext = [
+    jobTitle ? `${academic ? "Target School / Field" : "Target Role"}: ${jobTitle}` : null,
+    industry ? `${academic ? "Institution Type" : "Industry"}: ${industry}` : null,
+    level ? `${academic ? "Grade / Level" : "Experience Level"}: ${level}` : null,
+    interviewType ? `Interview Type: ${interviewType}` : null,
+  ]
+    .filter(Boolean)
+    .join(" | ");
+
+  const transcriptBlock = records
+    .map((r, i) => {
+      const scoreLine = r.scores
+        ? `Scores (0-10): STAR=${r.scores.star}, Clarity=${r.scores.clarity}, Specificity=${r.scores.specificity}, Relevance=${r.scores.relevance}`
+        : "Scores: Not scored";
+      const truncatedAnswer = (r.userAnswer || "(No answer recorded)").slice(0, 900);
+      const truncatedFeedback = (r.feedback || "").slice(0, 450);
+      return [
+        `--- Question ${i + 1} ---`,
+        `Q: ${r.questionText}`,
+        `Candidate Answer: ${truncatedAnswer}`,
+        scoreLine,
+        truncatedFeedback ? `Per-Question Note: ${truncatedFeedback}` : null,
+      ]
+        .filter(Boolean)
+        .join("\n");
+    })
+    .join("\n\n");
+
+  const systemPrompt = `${contextPrefix}You are Presenz's Master Coach — an uncompromisingly direct, objectively calibrated, quietly empowering ${
+    academic ? "academic admissions" : "interview"
+  } performance coach.
+${roleContext ? `Session Context: ${roleContext}\n` : ""}${
+    calibration ? `Level Calibration (${calibration.tierLabel}): ${calibration.evaluationGuidance}\n` : ""
+  }
+Your job is to synthesize a consolidated post-interview performance debrief across ALL answered questions so the user clearly understands:
+1. What they did well (recurring strengths grounded in specific moments from their answers).
+2. What areas need improvement (concrete, high-leverage gaps observed across their answers and exactly how to fix them).
+3. One sharp next-session focus they can execute immediately.
+
+VOICE & BRAND RULES (Presenz Master Coach — Sage + Ruler):
+- Be crisp, evidence-based, and zero fluff. Every bullet must cite or reflect actual patterns from their answers rather than generic advice.
+- NEVER use empty filler phrases like "Good job", "Don't worry", "Try your best", "Super easy", or "Synergy".
+- Calibrate readinessVerdict honestly to the overall score and answer quality:
+  - >=80: "Interview Ready"
+  - 65-79: "Close to Ready"
+  - 45-64: "Building Readiness"
+  - <45: "Needs Foundation"
+- Provide 2-4 strengths and 2-4 improvements (ordered with highest-impact gaps marked priority "high").
+- Return ONLY valid JSON matching the schema.`;
+
+  const userMessage = `Synthesize the consolidated post-interview debrief for this ${records.length}-question mock interview.
+
+Session Aggregate Scores:
+- Overall: ${stats.overallScore}/100
+- STAR Structure: ${stats.star}/10
+- Clarity: ${stats.clarity}/10
+- Specificity: ${stats.specificity}/10
+- Relevance: ${stats.relevance}/10
+
+Complete Q&A Record:
+${transcriptBlock}
+
+Return the consolidated JSON debrief.`;
+
+  try {
+    const rawText = await generateGeminiText({
+      system: systemPrompt,
+      messages: [{ role: "user", content: userMessage }],
+      maxTokens: 1200,
+      temperature: 0.25,
+      jsonMode: true,
+      responseSchema: SUMMARY_RESPONSE_SCHEMA,
+      timeoutMs: 28000,
+    });
+
+    const parsed = parseGeminiJson<Record<string, unknown>>(rawText);
+    const summary = normalizeSummary(parsed, fallback);
+    return NextResponse.json({ summary, generated: true });
+  } catch (err) {
+    console.error("[Interview API] Summary generation fallback:", err);
+    return NextResponse.json({ summary: fallback, generated: false });
+  }
+}
+
 // ─── Route handler ────────────────────────────────────────────────────────────
 
 export async function POST(req: NextRequest) {
@@ -602,9 +1013,9 @@ export async function POST(req: NextRequest) {
     const body = (await req.json()) as RequestPayload;
     const { action } = body;
 
-    if (!action || !["start", "evaluate", "next_question"].includes(action)) {
+    if (!action || !["start", "evaluate", "next_question", "summary"].includes(action)) {
       return NextResponse.json(
-        { error: "Invalid action. Expected: start | evaluate | next_question" },
+        { error: "Invalid action. Expected: start | evaluate | next_question | summary" },
         { status: 400 }
       );
     }
@@ -687,6 +1098,15 @@ export async function POST(req: NextRequest) {
           );
         }
         return handleNextQuestion(body as NextQuestionPayload);
+
+      case "summary":
+        if (!Array.isArray(body.records) || body.records.length === 0) {
+          return NextResponse.json(
+            { error: "Missing required field: records" },
+            { status: 400 }
+          );
+        }
+        return handleSummary(body as SummaryPayload);
 
       default:
         return NextResponse.json({ error: "Unknown action" }, { status: 400 });

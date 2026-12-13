@@ -75,42 +75,58 @@ export async function PATCH(req: NextRequest) {
     const body = await req.json();
     const {
       sessionId,
-      status = "completed",
+      status,
       durationSeconds,
       overallScore,
       subscores,
       records,
       conversationHistory,
+      consolidatedSummary,
     } = body;
 
     if (!sessionId || typeof sessionId !== "string" || !UUID_REGEX.test(sessionId)) {
       return NextResponse.json({ saved: false, reason: "non-persistent session id" });
     }
 
-    const scoreStr =
-      typeof overallScore === "number" && Number.isFinite(overallScore)
-        ? overallScore.toFixed(2)
-        : null;
+    const updateFields: Record<string, unknown> = {
+      lastActivityAt: new Date(),
+    };
 
-    const turnCount = Array.isArray(records) ? records.length : 0;
+    if (status !== undefined) {
+      updateFields.status = status === "abandoned" ? "abandoned" : "completed";
+      updateFields.completedAt = new Date();
+    }
+
+    if (typeof durationSeconds === "number" && Number.isFinite(durationSeconds)) {
+      updateFields.durationSeconds = Math.max(0, Math.round(durationSeconds));
+    }
+
+    if (typeof overallScore === "number" && Number.isFinite(overallScore)) {
+      const scoreStr = overallScore.toFixed(2);
+      updateFields.overallScore = scoreStr;
+      updateFields.score = scoreStr;
+    }
+
+    if (subscores !== undefined) {
+      updateFields.subscores = subscores ?? null;
+    }
+
+    if (Array.isArray(records)) {
+      updateFields.turnCount = records.length;
+      updateFields.aiFeedback = records;
+    }
+
+    if (Array.isArray(conversationHistory)) {
+      updateFields.conversationHistory = conversationHistory;
+    }
+
+    if (consolidatedSummary && typeof consolidatedSummary === "object") {
+      updateFields.feedback = consolidatedSummary;
+    }
 
     await db
       .update(presenzSessions)
-      .set({
-        status: status === "abandoned" ? "abandoned" : "completed",
-        completedAt: new Date(),
-        lastActivityAt: new Date(),
-        durationSeconds:
-          typeof durationSeconds === "number" && Number.isFinite(durationSeconds)
-            ? Math.max(0, Math.round(durationSeconds))
-            : null,
-        overallScore: scoreStr,
-        score: scoreStr,
-        subscores: subscores ?? null,
-        turnCount,
-        aiFeedback: Array.isArray(records) ? records : null,
-        conversationHistory: Array.isArray(conversationHistory) ? conversationHistory : null,
-      })
+      .set(updateFields)
       .where(
         and(
           eq(presenzSessions.id, sessionId),
