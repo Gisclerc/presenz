@@ -14,8 +14,12 @@ const PRESENZ_VOICES = [
 
 type PresenzVoiceId = typeof PRESENZ_VOICES[number];
 
-// VoiceEngine FastAPI service URL (internal, same host)
-const VOICE_ENGINE_URL = 'http://localhost:3004';
+// VoiceEngine FastAPI service URL (configurable for production via VOICE_ENGINE_URL / RESONANCE_API_URL)
+const VOICE_ENGINE_URL = (
+  process.env.VOICE_ENGINE_URL ||
+  process.env.RESONANCE_API_URL ||
+  'http://localhost:3004'
+).replace(/\/+$/, '');
 
 export async function POST(req: NextRequest) {
   // Auth check — only authenticated Presenz users can call this
@@ -31,7 +35,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const { text, voice_id = 'declan', speed = 1.0 } = body;
+  const { text, voice_id = 'narrator', speed = 1.0 } = body;
 
   if (!text || text.trim().length === 0) {
     return NextResponse.json({ error: 'Text is required' }, { status: 400 });

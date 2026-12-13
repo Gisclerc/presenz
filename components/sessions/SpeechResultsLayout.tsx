@@ -3,6 +3,11 @@
 import { useState, useEffect, useRef } from "react";
 import { escapeHtml } from "@/lib/utils";
 import Link from "next/link";
+import { BGE_VOICE_ASSIGNMENTS } from "@/services/resonance/characters";
+import {
+  speakWithResonanceVoice,
+  stopResonancePlayback,
+} from "@/lib/resonance-client";
 import {
   CheckCircle,
   BarChart2,
@@ -238,17 +243,11 @@ export default function SpeechResultsLayout({
 
   // Stop any playing audio (Resonance™ or browser fallback)
   const stopCurrentAudio = () => {
-    if (currentAudioRef.current) {
-      currentAudioRef.current.pause();
-      currentAudioRef.current = null;
-    }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
+    stopResonancePlayback(currentAudioRef);
     setIsSpeaking(false);
   };
 
-  // Speak feedback via Resonance™ — user-triggered only (no autoplay)
+  // Speak feedback via Resonance™ — BGE Spec: Orate Primary Coach uses 'vera'
   const hearFeedback = async () => {
     if (isSpeaking) {
       stopCurrentAudio();
@@ -261,37 +260,14 @@ export default function SpeechResultsLayout({
     const feedbackText = parts.join('. ');
     if (!feedbackText.trim()) return;
 
-    setIsSpeaking(true);
-    try {
-      const res = await fetch('/api/resonance/speak', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: feedbackText, voice_id: 'coach', speed: 1.0 }),
-      });
-      if (!res.ok) throw new Error(`TTS failed: ${res.status}`);
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
-      audio.onended = () => {
-        URL.revokeObjectURL(url);
-        if (currentAudioRef.current === audio) currentAudioRef.current = null;
-        setIsSpeaking(false);
-      };
-      currentAudioRef.current = audio;
-      await audio.play();
-    } catch {
-      // Fallback to browser speech synthesis
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        const parts: string[] = [];
-        if (whatWentWell) parts.push(`Here's what went well: ${whatWentWell}`);
-        if (recommendations.length > 0) parts.push(`My top coaching tip: ${recommendations[0]}`);
-        const utterance = new SpeechSynthesisUtterance(parts.join('. '));
-        utterance.onend = () => setIsSpeaking(false);
-        window.speechSynthesis.speak(utterance);
-      } else {
-        setIsSpeaking(false);
-      }
-    }
+    await speakWithResonanceVoice({
+      text: feedbackText,
+      voiceId: BGE_VOICE_ASSIGNMENTS.orate.primaryCoach,
+      speed: 1.0,
+      audioRef: currentAudioRef,
+      onStart: () => setIsSpeaking(true),
+      onEnd: () => setIsSpeaking(false),
+    });
   };
 
   // Cancel audio on unmount
@@ -329,11 +305,11 @@ export default function SpeechResultsLayout({
             Overall performance score based on clarity, structure, presence, and pacing.
           </p>
 
-          {/* Wave 2: Hear Feedback button — Resonance™ coach voice, user-triggered */}
+          {/* Wave 2: Hear Feedback button — BGE Resonance™ Orate Primary Coach ('vera') */}
           <button
             onClick={hearFeedback}
             aria-label={isSpeaking ? 'Stop AI feedback' : 'Hear AI coaching feedback'}
-            title={isSpeaking ? 'Stop playback' : 'Hear feedback read aloud by Coach'}
+            title={isSpeaking ? 'Stop playback' : 'Hear feedback read aloud by Vera'}
             className="flex items-center gap-1.5 px-4 py-2 rounded-lg border border-white/10 text-edge/70 hover:text-clean hover:border-edge/40 transition-colors text-xs font-semibold"
           >
             {isSpeaking ? <VolumeX size={13} /> : <Volume2 size={13} />}

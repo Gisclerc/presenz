@@ -3,13 +3,18 @@
 // Public endpoint — no auth required (character list is not sensitive).
 
 import { NextResponse } from 'next/server';
-import { RESONANCE_CHARACTERS, getCharactersByModule } from '@/services/resonance/characters';
+import {
+  RESONANCE_CHARACTERS,
+  BGE_VOICE_ASSIGNMENTS,
+  getCharactersByModule,
+} from '@/services/resonance/characters';
 
 export async function GET() {
   return NextResponse.json({
     engine: 'resonance',
     version: '2.2.0',
     characters: RESONANCE_CHARACTERS,
+    assignments: BGE_VOICE_ASSIGNMENTS,
     byModule: {
       recruitment: getCharactersByModule('recruitment'),
       development: getCharactersByModule('development'),

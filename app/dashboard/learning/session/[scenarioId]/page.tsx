@@ -19,6 +19,14 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { useMicInput } from "@/components/sessions/useMicInput";
+import {
+  BGE_VOICE_ASSIGNMENTS,
+  type ResonanceVoiceId,
+} from "@/services/resonance/characters";
+import {
+  speakWithResonanceVoice,
+  stopResonancePlayback,
+} from "@/lib/resonance-client";
 
 // =====================================================================
 // STATIC SCENARIO DATA (briefings + colors)
@@ -175,13 +183,13 @@ export default function C3STSessionPage() {
   const [resonanceAvailable, setResonanceAvailable] = useState<boolean | null>(null);
   const [aiSpeaking, setAiSpeaking] = useState(false);
 
-  // ── Resonance™ Wave 2 — character voice mapping by scenario ────────────
-  const SCENARIO_VOICE_MAP: Record<string, string> = {
-    'negotiation': 'charlotte',
-    'manager-conflict': 'declan',
-    'college-interview': 'charlotte',
-    'hostile-pitch': 'echo',
-    'crisis-comm': 'ravi',
+  // ── Resonance™ — BGE official C3ST character voice casting (no duplicates) ─
+  const SCENARIO_VOICE_MAP: Record<string, ResonanceVoiceId> = {
+    'negotiation':       BGE_VOICE_ASSIGNMENTS.learning.negotiation,         // ravi
+    'manager-conflict':  BGE_VOICE_ASSIGNMENTS.learning['manager-conflict'], // jerry
+    'college-interview': BGE_VOICE_ASSIGNMENTS.learning['college-interview'],// grove
+    'hostile-pitch':     BGE_VOICE_ASSIGNMENTS.learning['hostile-pitch'],    // declan
+    'crisis-comm':       BGE_VOICE_ASSIGNMENTS.learning['crisis-comm'],      // echo
   };
 
   // ── Audio queue ref — track current Audio object to cancel before new play ──
@@ -189,14 +197,8 @@ export default function C3STSessionPage() {
   const audioContextRef = useRef<AudioContext | null>(null);
 
   const stopCurrentAudio = () => {
-    if (currentAudioRef.current) {
-      currentAudioRef.current.pause();
-      currentAudioRef.current = null;
-    }
-    // Also cancel any browser fallback synthesis
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
+    stopResonancePlayback(currentAudioRef);
+    setAiSpeaking(false);
   };
 
   // ── Resonance health preflight ────────────────────────────────────────────
@@ -213,36 +215,16 @@ export default function C3STSessionPage() {
   };
 
   // ── speakWithResonance — HTTP call to VoiceEngine via Presenz proxy ──────
-  const speakWithResonance = async (text: string, voiceId: string) => {
+  const speakWithResonance = async (text: string, voiceId: ResonanceVoiceId) => {
     if (isMuted) return;
-    // Cancel any currently playing audio before starting new
-    stopCurrentAudio();
-    setAiSpeaking(true);
-    try {
-      const res = await fetch('/api/resonance/speak', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, voice_id: voiceId, speed: 1.0 }),
-      });
-      if (!res.ok) throw new Error(`TTS failed: ${res.status}`);
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
-      audio.onended = () => {
-        URL.revokeObjectURL(url);
-        if (currentAudioRef.current === audio) currentAudioRef.current = null;
-        setAiSpeaking(false);
-      };
-      currentAudioRef.current = audio;
-      await audio.play();
-    } catch {
-      // Fallback to browser speech synthesis on Resonance error
-      setAiSpeaking(false);
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        const utterance = new SpeechSynthesisUtterance(text);
-        window.speechSynthesis.speak(utterance);
-      }
-    }
+    await speakWithResonanceVoice({
+      text,
+      voiceId,
+      speed: 1.0,
+      audioRef: currentAudioRef,
+      onStart: () => setAiSpeaking(true),
+      onEnd: () => setAiSpeaking(false),
+    });
   };
 
   // Keep stopCurrentAudio accessible as a stable ref for mic coordination

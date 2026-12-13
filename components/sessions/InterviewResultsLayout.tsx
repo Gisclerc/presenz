@@ -9,6 +9,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { BGE_VOICE_ASSIGNMENTS } from "@/services/resonance/characters";
+import {
+  speakWithResonanceVoice,
+  stopResonancePlayback,
+} from "@/lib/resonance-client";
 import {
   CheckCircle,
   CheckCircle2,
@@ -147,13 +152,7 @@ export function ConsolidatedSummarySection({
   const currentAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const stopAudio = () => {
-    if (currentAudioRef.current) {
-      currentAudioRef.current.pause();
-      currentAudioRef.current = null;
-    }
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
+    stopResonancePlayback(currentAudioRef);
     setIsSpeaking(false);
   };
 
@@ -191,34 +190,15 @@ export function ConsolidatedSummarySection({
     const text = spokenParts.join(" ");
     if (!text.trim()) return;
 
-    setIsSpeaking(true);
-    try {
-      const res = await fetch("/api/resonance/speak", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, voice_id: "coach", speed: 1.0 }),
-      });
-      if (!res.ok) throw new Error(`TTS failed: ${res.status}`);
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
-      audio.onended = () => {
-        URL.revokeObjectURL(url);
-        if (currentAudioRef.current === audio) currentAudioRef.current = null;
-        setIsSpeaking(false);
-      };
-      currentAudioRef.current = audio;
-      await audio.play();
-    } catch {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.onend = () => setIsSpeaking(false);
-        utterance.onerror = () => setIsSpeaking(false);
-        window.speechSynthesis.speak(utterance);
-      } else {
-        setIsSpeaking(false);
-      }
-    }
+    // BGE Resonance™ Spec: LandIt Feedback Delivery uses 'narrator' (neutral, objective analysis)
+    await speakWithResonanceVoice({
+      text,
+      voiceId: BGE_VOICE_ASSIGNMENTS.landit.feedbackDelivery,
+      speed: 1.0,
+      audioRef: currentAudioRef,
+      onStart: () => setIsSpeaking(true),
+      onEnd: () => setIsSpeaking(false),
+    });
   };
 
   // Loading state — matches final card geometry to avoid layout shift

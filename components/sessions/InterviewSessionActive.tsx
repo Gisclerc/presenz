@@ -37,6 +37,11 @@ import {
 } from "./useInterviewSession";
 import WaveformVisualizer from "./WaveformVisualizer";
 import { useMicInput } from "./useMicInput";
+import { BGE_VOICE_ASSIGNMENTS } from "@/services/resonance/characters";
+import {
+  speakWithResonanceVoice,
+  stopResonancePlayback,
+} from "@/lib/resonance-client";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -213,13 +218,7 @@ export default function InterviewSessionActive({
   const currentAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const stopCurrentAudio = () => {
-    if (currentAudioRef.current) {
-      currentAudioRef.current.pause();
-      currentAudioRef.current = null;
-    }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
+    stopResonancePlayback(currentAudioRef);
   };
 
   // Resonance™ health preflight — called on session start
@@ -230,33 +229,15 @@ export default function InterviewSessionActive({
     } catch { return false; }
   };
 
-  // speakWithResonance — AI Interviewer speaks via grove voice
+  // speakWithResonance — BGE Spec: LandIt Mock Interviewer (Standard) uses 'grove'
   const speakWithResonance = async (text: string) => {
     if (isMuted) return;
-    stopCurrentAudio(); // Cancel any current audio before playing new
-    try {
-      const res = await fetch('/api/resonance/speak', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, voice_id: 'grove', speed: 1.0 }),
-      });
-      if (!res.ok) throw new Error(`TTS failed: ${res.status}`);
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
-      audio.onended = () => {
-        URL.revokeObjectURL(url);
-        if (currentAudioRef.current === audio) currentAudioRef.current = null;
-      };
-      currentAudioRef.current = audio;
-      await audio.play();
-    } catch {
-      // Fallback to browser speech synthesis
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        const utterance = new SpeechSynthesisUtterance(text);
-        window.speechSynthesis.speak(utterance);
-      }
-    }
+    await speakWithResonanceVoice({
+      text,
+      voiceId: BGE_VOICE_ASSIGNMENTS.landit.mockInterviewerStandard,
+      speed: 1.0,
+      audioRef: currentAudioRef,
+    });
   };
 
   // Keep stopCurrentAudio as stable ref for STT/TTS coordination
