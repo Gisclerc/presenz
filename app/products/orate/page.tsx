@@ -94,7 +94,7 @@ export default function OratePage() {
         </div>
       </section>
 
-      {/* What Orate does */}
+      {/* What Development does */}
       <section className="py-24">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-12 items-start">
@@ -124,7 +124,7 @@ export default function OratePage() {
         </div>
       </section>
 
-      {/* Who uses Orate */}
+      {/* Who uses Development */}
       <section className="py-24 bg-chamber/20">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           <h2 className="text-4xl font-black text-clean mb-12 text-center">

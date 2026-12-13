@@ -1,7 +1,7 @@
 "use client";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// components/intake/LandItIntakeForm.tsx — LandIt Module Intake
+// components/intake/LandItIntakeForm.tsx — Recruitment Module Intake
 // Sprint: Intake Forms — 2026-08-02
 // ─────────────────────────────────────────────────────────────────────────────
 

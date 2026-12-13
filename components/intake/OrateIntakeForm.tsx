@@ -1,7 +1,7 @@
 "use client";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// components/intake/OrateIntakeForm.tsx — Orate Module Intake
+// components/intake/OrateIntakeForm.tsx — Development Module Intake
 // Sprint: Intake Forms — 2026-08-02
 // ─────────────────────────────────────────────────────────────────────────────
 

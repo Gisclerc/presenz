@@ -2,7 +2,7 @@
 // useSpeechSession.ts — Echo / JDV Labs Sim Team
 // Sprint 3 · 2026-08-01
 //
-// Speech Session State Machine — for Orate (speech coaching module)
+// Speech Session State Machine — for Development (speech coaching module)
 // Owns: Web Speech API lifecycle, transcript accumulation, WPM calc, analysis
 // Does NOT own: UI rendering (Sable), animations (Grove)
 //

@@ -88,17 +88,17 @@ def get_kokoro():
 # speed_factor: < 1.0 = slower, > 1.0 = faster (applied post-TTS)
 CHARACTER_PROFILES = {
     "gisclerc":  {"kokoro": "am_michael", "pitch": 0,  "speed": 1.0,  "desc": "Raw master | internal reference"},
-    "declan":    {"kokoro": "bm_george",  "pitch": 0,   "speed": 0.95, "desc": "Deep authoritative male | Presenz/C3ST"},
-    "coach":     {"kokoro": "am_fenrir",  "pitch": 0,   "speed": 0.92, "desc": "Motivational deep | SpeakFit/Orate"},
-    "charlotte": {"kokoro": "af_nova",    "pitch": 0,   "speed": 1.0 , "desc": "Female | Presenz/C3ST"},
-    "narrator":  {"kokoro": "am_adam",    "pitch": -1,  "speed": 0.85, "desc": "Measured audiobook | LandIt"},
-    "vera":      {"kokoro": "af_nova",    "pitch": 0,   "speed": 1.0,  "desc": "Warm coach female | Orate"},
+    "declan":    {"kokoro": "bm_george",  "pitch": 0,   "speed": 0.95, "desc": "Deep authoritative male | Presenz/Learning"},
+    "coach":     {"kokoro": "am_fenrir",  "pitch": 0,   "speed": 0.92, "desc": "Motivational deep | SpeakFit/Development"},
+    "charlotte": {"kokoro": "af_nova",    "pitch": 0,   "speed": 1.0 , "desc": "Female | Presenz/Learning"},
+    "narrator":  {"kokoro": "am_adam",    "pitch": -1,  "speed": 0.85, "desc": "Measured audiobook | Recruitment"},
+    "vera":      {"kokoro": "af_nova",    "pitch": 0,   "speed": 1.0,  "desc": "Warm coach female | Development"},
     "sterling":  {"kokoro": "bm_george",  "pitch": 0,   "speed": 0.88, "desc": "Epic gravitas | Presenz intro"},
-    "echo":      {"kokoro": "am_echo",    "pitch": 1,   "speed": 1.1,  "desc": "Pressure challenger | C3ST"},
-    "jerry":     {"kokoro": "am_eric",    "pitch": -1,  "speed": 1.05, "desc": "Executive edge | C3ST/LandIt"},
-    "marco":     {"kokoro": "am_liam",    "pitch": 0,   "speed": 1.02, "desc": "Warm insider | LandIt"},
-    "ravi":      {"kokoro": "am_puck",    "pitch": 0,   "speed": 1.08, "desc": "Peer negotiator | C3ST"},
-    "grove":     {"kokoro": "am_echo",    "pitch": 0,   "speed": 0.95, "desc": "Rigorous interviewer | SpeakFit/LandIt"},
+    "echo":      {"kokoro": "am_echo",    "pitch": 1,   "speed": 1.1,  "desc": "Pressure challenger | Learning"},
+    "jerry":     {"kokoro": "am_eric",    "pitch": -1,  "speed": 1.05, "desc": "Executive edge | Learning/Recruitment"},
+    "marco":     {"kokoro": "am_liam",    "pitch": 0,   "speed": 1.02, "desc": "Warm insider | Recruitment"},
+    "ravi":      {"kokoro": "am_puck",    "pitch": 0,   "speed": 1.08, "desc": "Peer negotiator | Learning"},
+    "grove":     {"kokoro": "am_echo",    "pitch": 0,   "speed": 0.95, "desc": "Rigorous interviewer | SpeakFit/Recruitment"},
 }
 
 # Legacy aliases

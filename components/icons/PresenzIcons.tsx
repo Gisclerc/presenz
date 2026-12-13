@@ -137,7 +137,7 @@ export function IconActiveStreak({
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * IconLandIt — Recruitment (LandIt module)
+ * IconLandIt — Recruitment module
  * Color: #1A6EFF (signal blue)
  *
  * Design: Two angled geometric shapes facing each other — left figure slightly
@@ -192,7 +192,7 @@ export function IconLandIt({
 }
 
 /**
- * IconOrate — Development (Orate module)
+ * IconOrate — Development module
  * Color: #C8C8C8 (edge platinum)
  *
  * Design: A clean podium/lectern shape — two angled supports + a flat top —

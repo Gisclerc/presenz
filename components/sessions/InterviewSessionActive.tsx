@@ -229,12 +229,12 @@ export default function InterviewSessionActive({
     } catch { return false; }
   };
 
-  // speakWithResonance — BGE Spec: LandIt Mock Interviewer (Standard) uses 'grove'
+  // speakWithResonance — BGE Spec: Recruitment Mock Interviewer (Standard) uses 'grove'
   const speakWithResonance = async (text: string) => {
     if (isMuted) return;
     await speakWithResonanceVoice({
       text,
-      voiceId: BGE_VOICE_ASSIGNMENTS.landit.mockInterviewerStandard,
+      voiceId: BGE_VOICE_ASSIGNMENTS.recruitment.mockInterviewerStandard,
       speed: 1.0,
       audioRef: currentAudioRef,
     });

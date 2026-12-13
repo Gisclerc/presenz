@@ -190,10 +190,10 @@ export function ConsolidatedSummarySection({
     const text = spokenParts.join(" ");
     if (!text.trim()) return;
 
-    // BGE Resonance™ Spec: LandIt Feedback Delivery uses 'narrator' (neutral, objective analysis)
+    // BGE Resonance™ Spec: Recruitment Feedback Delivery uses 'narrator' (neutral, objective analysis)
     await speakWithResonanceVoice({
       text,
-      voiceId: BGE_VOICE_ASSIGNMENTS.landit.feedbackDelivery,
+      voiceId: BGE_VOICE_ASSIGNMENTS.recruitment.feedbackDelivery,
       speed: 1.0,
       audioRef: currentAudioRef,
       onStart: () => setIsSpeaking(true),

@@ -50,7 +50,7 @@ const PRESSURE_LABELS: Record<string, string> = {
   expert: "Expert — maximum pressure, no warm-up",
 };
 
-// ─── LandIt context builder ───────────────────────────────────────────────────
+// ─── Recruitment context builder ──────────────────────────────────────────────
 
 export function buildLandItContext(data: LandItIntakeData): string {
   const lines: string[] = [];
@@ -81,7 +81,7 @@ Prioritize addressing their stated challenge when giving feedback.
 `;
 }
 
-// ─── Orate context builder ────────────────────────────────────────────────────
+// ─── Development context builder ──────────────────────────────────────────────
 
 export function buildOrateContext(data: OrateIntakeData): string {
   const lines: string[] = [];

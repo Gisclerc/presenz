@@ -247,7 +247,7 @@ export default function SpeechResultsLayout({
     setIsSpeaking(false);
   };
 
-  // Speak feedback via Resonance™ — BGE Spec: Orate Primary Coach uses 'vera'
+  // Speak feedback via Resonance™ — BGE Spec: Development Primary Coach uses 'vera'
   const hearFeedback = async () => {
     if (isSpeaking) {
       stopCurrentAudio();
@@ -262,7 +262,7 @@ export default function SpeechResultsLayout({
 
     await speakWithResonanceVoice({
       text: feedbackText,
-      voiceId: BGE_VOICE_ASSIGNMENTS.orate.primaryCoach,
+      voiceId: BGE_VOICE_ASSIGNMENTS.development.primaryCoach,
       speed: 1.0,
       audioRef: currentAudioRef,
       onStart: () => setIsSpeaking(true),
@@ -305,7 +305,7 @@ export default function SpeechResultsLayout({
             Overall performance score based on clarity, structure, presence, and pacing.
           </p>
 
-          {/* Wave 2: Hear Feedback button — BGE Resonance™ Orate Primary Coach ('vera') */}
+          {/* Wave 2: Hear Feedback button — BGE Resonance™ Development Primary Coach ('vera') */}
           <button
             onClick={hearFeedback}
             aria-label={isSpeaking ? 'Stop AI feedback' : 'Hear AI coaching feedback'}
