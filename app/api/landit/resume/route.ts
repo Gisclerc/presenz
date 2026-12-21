@@ -18,7 +18,29 @@ import mammoth from "mammoth";
 
 export const maxDuration = 60;
 
-const BUCKET = "presenz-resumes"; // TODO: migrate to local/S3 storage
+let resumeTableEnsured = false;
+
+async function ensureResumeAnalysesTable(): Promise<void> {
+  if (resumeTableEnsured) return;
+  await pool.query(
+    `CREATE TABLE IF NOT EXISTS presenz_resume_analyses (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      clerk_user_id text NOT NULL,
+      filename text,
+      ats_score integer NOT NULL,
+      analysis_json jsonb NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )`
+  );
+  await pool.query(
+    `ALTER TABLE presenz_resume_analyses ADD COLUMN IF NOT EXISTS filename text`
+  );
+  await pool.query(
+    `CREATE INDEX IF NOT EXISTS presenz_resume_analyses_user_idx
+     ON presenz_resume_analyses(clerk_user_id, created_at DESC)`
+  );
+  resumeTableEnsured = true;
+}
 
 // ── Text extraction (DOCX / plain text — PDFs are sent natively to Gemini) ───
 
@@ -184,13 +206,16 @@ export async function POST(req: NextRequest) {
       }
 
       if (analysis) {
-        // Store analysis in database
-        // TODO: Add presenz_resume_analyses table to migration schema
-        await pool.query(
-          `INSERT INTO presenz_resume_analyses (clerk_user_id, analysis_json, ats_score, created_at)
-           VALUES ($1, $2, $3, now())`,
-          [userId, JSON.stringify(analysis), analysis.ats_score]
-        ).catch(() => {}); // non-fatal — table may not exist yet
+        try {
+          await ensureResumeAnalysesTable();
+          await pool.query(
+            `INSERT INTO presenz_resume_analyses (clerk_user_id, filename, analysis_json, ats_score, created_at)
+             VALUES ($1, $2, $3, $4, now())`,
+            [userId, file.name, JSON.stringify(analysis), analysis.ats_score]
+          );
+        } catch (dbErr) {
+          console.error("Failed to persist resume analysis:", dbErr);
+        }
       }
     } catch (err) {
       console.error("Analysis error:", err);
@@ -221,18 +246,28 @@ export async function GET() {
     const userId = _session?.user?.id;
     if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    // TODO: Fetch resume_path from DB once file storage is migrated from Supabase
-    // For now return latest analysis only
+    await ensureResumeAnalysesTable().catch((dbErr) => {
+      console.error("ensureResumeAnalysesTable error:", dbErr);
+    });
+
     const latestAnalysisResult = await pool.query(
-      `SELECT analysis_json, ats_score, created_at FROM presenz_resume_analyses
-       WHERE clerk_user_id = $1 ORDER BY created_at DESC LIMIT 1`,
+      `SELECT filename, analysis_json, ats_score, created_at
+       FROM presenz_resume_analyses
+       WHERE clerk_user_id = $1
+       ORDER BY created_at DESC
+       LIMIT 1`,
       [userId]
     ).catch(() => ({ rows: [] }));
     const latestAnalysis = latestAnalysisResult.rows[0] ?? null;
 
     return NextResponse.json({
-      resume: null, // TODO: restore once file storage is migrated
-      analysis: latestAnalysis?.analysis_json || null,
+      resume: latestAnalysis
+        ? {
+            filename: latestAnalysis.filename || "Uploaded Resume",
+            uploadedAt: latestAnalysis.created_at,
+          }
+        : null,
+      analysis: latestAnalysis?.analysis_json ?? null,
     });
 
   } catch (err) {

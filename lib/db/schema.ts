@@ -591,6 +591,26 @@ export const presenzUsage = pgTable(
   })
 );
 
+export const presenzResumeAnalyses = pgTable(
+  "presenz_resume_analyses",
+  {
+    id: uuid("id").default(sql`gen_random_uuid()`).primaryKey(),
+    clerkUserId: text("clerk_user_id").notNull(),
+    filename: text("filename"),
+    atsScore: integer("ats_score").notNull(),
+    analysisJson: jsonb("analysis_json").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .default(sql`now()`)
+      .notNull(),
+  },
+  (table) => ({
+    userCreatedIdx: index("presenz_resume_analyses_user_idx").on(
+      table.clerkUserId,
+      table.createdAt
+    ),
+  })
+);
+
 export const presenzModulePreferences = pgTable(
   "presenz_module_preferences",
   {
@@ -730,3 +750,4 @@ export type InvitationSelect = typeof presenzInvitations.$inferSelect;
 export type ScenarioSelect = typeof presenzScenarios.$inferSelect;
 export type QuestionBankSelect = typeof presenzQuestionBank.$inferSelect;
 export type SubscriptionSelect = typeof presenzSubscriptions.$inferSelect;
+export type ResumeAnalysisSelect = typeof presenzResumeAnalyses.$inferSelect;

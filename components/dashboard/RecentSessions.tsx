@@ -171,7 +171,7 @@ export function RecentSessions() {
                     {session.topicOrScenario || moduleName}
                   </p>
                   <p className="text-edge/60 text-xs">
-                    {session.turnCount} turns • {formatDate(session.createdAt)}
+                    {session.turnCount} {session.turnCount === 1 ? "turn" : "turns"} • {formatDate(session.createdAt)}
                   </p>
                 </div>
               </div>

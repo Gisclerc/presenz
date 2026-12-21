@@ -9,10 +9,17 @@ import {
   getCharactersByModule,
 } from '@/services/resonance/characters';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET() {
+  const ttsConfigured = Boolean(
+    (process.env.VOICE_ENGINE_URL || process.env.RESONANCE_API_URL || '').trim()
+  );
+
   return NextResponse.json({
     engine: 'resonance',
     version: '2.2.0',
+    ttsConfigured,
     characters: RESONANCE_CHARACTERS,
     assignments: BGE_VOICE_ASSIGNMENTS,
     byModule: {

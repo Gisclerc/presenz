@@ -7,7 +7,7 @@
  */
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
-import { db, presenzUserProfiles, presenzSessions } from "@/lib/db";
+import { db, pool, presenzUserProfiles, presenzSessions } from "@/lib/db";
 import { and, eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -133,6 +133,71 @@ export async function PATCH(req: NextRequest) {
           eq(presenzSessions.clerkUserId, userId)
         )
       );
+
+    // Recalculate live Recruitment (landit) and overall Readiness score when completed or scored
+    const shouldRecalculate =
+      status === "completed" ||
+      (typeof overallScore === "number" &&
+        Number.isFinite(overallScore) &&
+        status !== "abandoned");
+
+    if (shouldRecalculate) {
+      try {
+        const avgResult = await pool.query(
+          `SELECT AVG(overall_score)::float AS avg_score
+           FROM presenz_sessions
+           WHERE clerk_user_id = $1
+             AND module = 'landit'
+             AND overall_score IS NOT NULL`,
+          [userId]
+        );
+
+        const rawAvg = avgResult.rows[0]?.avg_score;
+        const hasAvg = typeof rawAvg === "number" && Number.isFinite(rawAvg);
+
+        const profileResult = await pool.query(
+          `SELECT landit_score, orate_score, c3st_score
+           FROM presenz_user_profiles
+           WHERE clerk_user_id = $1
+           LIMIT 1`,
+          [userId]
+        );
+
+        if (profileResult.rows.length > 0) {
+          const prof = profileResult.rows[0];
+          const prevLandit = parseFloat(prof.landit_score ?? "0") || 0;
+          const newLandit = hasAvg
+            ? Math.round(rawAvg * 100) / 100
+            : prevLandit;
+          const orateScore = parseFloat(prof.orate_score ?? "0") || 0;
+          const c3stScore = parseFloat(prof.c3st_score ?? "0") || 0;
+          const readinessScore =
+            Math.round(
+              (newLandit * 0.4 + orateScore * 0.35 + c3stScore * 0.25) * 100
+            ) / 100;
+          const delta = Math.round((newLandit - prevLandit) * 100) / 100;
+
+          await pool.query(
+            `UPDATE presenz_user_profiles
+             SET landit_score = $1,
+                 readiness_score = $2,
+                 last_active_at = now(),
+                 updated_at = now()
+             WHERE clerk_user_id = $3`,
+            [newLandit.toFixed(2), readinessScore.toFixed(2), userId]
+          );
+
+          await pool.query(
+            `INSERT INTO presenz_readiness_history
+               (clerk_user_id, module, score, delta, trigger_session_id, recorded_at)
+             VALUES ($1, 'landit', $2, $3, $4, now())`,
+            [userId, newLandit.toFixed(2), delta.toFixed(2), sessionId]
+          );
+        }
+      } catch (readinessErr) {
+        console.error("Readiness recalculation error (non-fatal):", readinessErr);
+      }
+    }
 
     return NextResponse.json({ saved: true, sessionId });
   } catch (err) {

@@ -120,7 +120,7 @@ export default async function LandItPage() {
               ) : (
                 <Link
                   href={tool.href}
-                  className="inline-flex items-center gap-2 text-sm font-bold text-signal hover:text-depth transition-colors"
+                  className="inline-flex items-center gap-2 py-2 min-h-[40px] text-sm font-bold text-signal hover:text-depth transition-colors"
                 >
                   {tool.cta} <ArrowRight size={14} />
                 </Link>

@@ -6,6 +6,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 
+export const dynamic = 'force-dynamic';
+
 // All 11 Presenz-facing voice characters (gisclerc is internal/reference only)
 const PRESENZ_VOICES = [
   'declan', 'coach', 'charlotte', 'sterling', 'echo',
@@ -13,13 +15,6 @@ const PRESENZ_VOICES = [
 ] as const;
 
 type PresenzVoiceId = typeof PRESENZ_VOICES[number];
-
-// VoiceEngine FastAPI service URL (configurable for production via VOICE_ENGINE_URL / RESONANCE_API_URL)
-const VOICE_ENGINE_URL = (
-  process.env.VOICE_ENGINE_URL ||
-  process.env.RESONANCE_API_URL ||
-  'http://localhost:3004'
-).replace(/\/+$/, '');
 
 export async function POST(req: NextRequest) {
   // Auth check — only authenticated Presenz users can call this
@@ -60,9 +55,27 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const configuredUrl = (
+    process.env.VOICE_ENGINE_URL ||
+    process.env.RESONANCE_API_URL ||
+    ''
+  ).trim();
+
+  if (!configuredUrl && process.env.VERCEL === '1') {
+    return new NextResponse(null, {
+      status: 204,
+      headers: {
+        'X-Resonance-Fallback': 'browser',
+        'Cache-Control': 'no-store',
+      },
+    });
+  }
+
+  const voiceEngineUrl = (configuredUrl || 'http://localhost:3004').replace(/\/+$/, '');
+
   // Proxy request to VoiceEngine FastAPI — 30s timeout for TTS generation
   try {
-    const response = await fetch(`${VOICE_ENGINE_URL}/api/voice/speak`, {
+    const response = await fetch(`${voiceEngineUrl}/api/voice/speak`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

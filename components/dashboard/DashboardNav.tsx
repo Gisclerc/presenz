@@ -21,14 +21,14 @@ export function DashboardNav() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-9 flex items-center gap-1">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-11 flex items-center gap-1.5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {navItems.map((item) => {
         const active = isActive(item.href, item.exact);
         return (
           <Link
             key={item.href}
             href={item.href}
-            className={`px-3 py-1 rounded-full text-xs font-semibold transition-all duration-200 ${
+            className={`shrink-0 min-h-[36px] inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 ${
               active
                 ? "bg-signal/10 text-clean"
                 : "text-edge/60 hover:text-clean hover:bg-edge/5"

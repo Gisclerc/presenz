@@ -22,18 +22,18 @@ export default async function DashboardLayout({
   const userId = session?.user?.id || null;
 
   return (
-    <div className="min-h-screen bg-obsidian flex flex-col relative overflow-hidden">
+    <div className="min-h-screen bg-obsidian flex flex-col relative overflow-x-hidden">
       <div className="fixed inset-0 pointer-events-none z-[1]" style={{background: 'radial-gradient(ellipse at 50% 0%, rgba(26,110,255,0.45) 0%, transparent 60%)'}} />
       <div className="fixed inset-0 pointer-events-none z-[1]" style={{background: 'radial-gradient(ellipse at 50% 100%, rgba(13,59,153,0.25) 0%, transparent 60%)'}} />
 
       {/* Top bar */}
       <header className="fixed top-0 left-0 right-0 z-40 bg-chamber/95 backdrop-blur-md border-b border-edge/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <Link href="/dashboard" className="flex items-center">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
+          <Link href="/dashboard" className="flex items-center shrink-0">
             <Image src="/logo-white.png" alt="Presenz" width={116} height={24} priority />
           </Link>
-          <div className="flex items-center gap-4">
-            <Link href="/" className="text-edge text-sm hover:text-clean transition-colors">
+          <div className="flex items-center gap-2 sm:gap-4 shrink-0">
+            <Link href="/" className="text-edge text-xs sm:text-sm hover:text-clean transition-colors whitespace-nowrap">
               ← Back to site
             </Link>
             {userId ? (
@@ -41,7 +41,7 @@ export default async function DashboardLayout({
             ) : (
               <Link
                 href="/sign-in"
-                className="text-sm font-semibold text-clean bg-signal hover:bg-depth px-4 py-1.5 rounded-full transition-all"
+                className="text-xs sm:text-sm font-semibold text-clean bg-signal hover:bg-depth px-3.5 sm:px-4 py-1.5 rounded-full transition-all whitespace-nowrap"
               >
                 Sign In
               </Link>
@@ -56,7 +56,7 @@ export default async function DashboardLayout({
       </div>
 
       {/* Main content */}
-      <main className="relative flex-1 pt-28">
+      <main className="relative flex-1 pt-28 w-full min-w-0 overflow-x-hidden">
         {children}
       </main>
     </div>

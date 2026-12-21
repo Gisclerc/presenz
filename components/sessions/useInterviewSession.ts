@@ -60,6 +60,7 @@ export interface UseInterviewSession {
   startSession: (config: InterviewConfig, intakeContext?: Record<string, unknown> | null) => Promise<void>;
   submitAnswer: (answer: string) => Promise<void>;
   nextQuestion: () => void;
+  retryQuestion: () => void;
   endSession: () => void;
   setUserAnswer: (text: string) => void;
   addQuestionRecord: (record: QuestionRecord) => void;
@@ -118,6 +119,7 @@ type SessionAction =
       conversationTurns: ConversationTurn[];
     }
   | { type: "NEXT_QUESTION" }
+  | { type: "RETRY_QUESTION" }
   | { type: "SESSION_COMPLETE" }
   | { type: "SET_ERROR"; error: string }
   | { type: "END_SESSION" }
@@ -230,6 +232,35 @@ function reducer(state: SessionInternalState, action: SessionAction): SessionInt
         sessionState: "loading",
         error: null,
       };
+
+    // feedback → question (retry/re-record same question)
+    case "RETRY_QUESTION": {
+      if (state.sessionState !== "feedback") return state;
+      const nextRecords = state.questionRecords.slice(0, -1);
+      const nextHistory = [...state.conversationHistory];
+      if (
+        nextHistory.length > 0 &&
+        nextHistory[nextHistory.length - 1].role === "assistant"
+      ) {
+        nextHistory.pop();
+      }
+      if (
+        nextHistory.length > 0 &&
+        nextHistory[nextHistory.length - 1].role === "user"
+      ) {
+        nextHistory.pop();
+      }
+      return {
+        ...state,
+        sessionState: "question",
+        userAnswer: "",
+        feedback: "",
+        scores: null,
+        error: null,
+        questionRecords: nextRecords,
+        conversationHistory: nextHistory,
+      };
+    }
 
     // feedback → complete (when all questions answered)
     case "SESSION_COMPLETE":
@@ -624,6 +655,11 @@ export function useInterviewSession(): UseInterviewSession {
     []
   );
 
+  // ── retryQuestion: feedback → question (re-record same question) ─────────
+  const retryQuestion = useCallback(() => {
+    dispatch({ type: "RETRY_QUESTION" });
+  }, []);
+
   // ── endSession: any → idle ────────────────────────────────────────────────
   const endSession = useCallback(() => {
     dispatch({ type: "END_SESSION" });
@@ -655,6 +691,7 @@ export function useInterviewSession(): UseInterviewSession {
     startSession,
     submitAnswer,
     nextQuestion,
+    retryQuestion,
     endSession,
     setUserAnswer,
     addQuestionRecord,

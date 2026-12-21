@@ -4,7 +4,7 @@
  */
 import type { Metadata } from "next";
 import { auth } from "@/lib/auth";
-import { db, presenzUserProfiles } from "@/lib/db";
+import { db, pool, presenzUserProfiles } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -119,8 +119,9 @@ const modules = [
       { label: "Resume Analysis", href: "/dashboard/landit/resume" },
       { label: "Cover Letter", href: "/dashboard/landit/cover" },
       { label: "Mock Interview", href: "/dashboard/landit/interview" },
+      { label: "Salary Research", href: "/dashboard/landit/salary" },
     ],
-    stat: "3 tools",
+    stat: "4 tools",
   },
   {
     id: "orate",
@@ -154,11 +155,93 @@ const modules = [
   },
 ];
 
-const quickStats = [
-  { label: "Sessions Completed", value: "0", icon: IconSessionsCompleted, color: "#1A6EFF" },
-  { label: "Score Trend", value: "—", icon: IconScoreTrend, color: "#22C55E" },
-  { label: "Active Streak", value: "0 days", icon: IconActiveStreak, color: "#F59E0B" },
-];
+interface DashboardQuickStatsData {
+  sessionsCompleted: number;
+  scoreTrend: string;
+  activeStreak: string;
+}
+
+async function getDashboardQuickStats(
+  userId: string
+): Promise<DashboardQuickStatsData> {
+  try {
+    const [countRes, trendRes, daysRes] = await Promise.all([
+      pool.query(
+        `SELECT COUNT(*)::int AS completed_count
+         FROM presenz_sessions
+         WHERE clerk_user_id = $1 AND status = 'completed'`,
+        [userId]
+      ),
+      pool.query(
+        `SELECT overall_score::float AS score
+         FROM presenz_sessions
+         WHERE clerk_user_id = $1
+           AND status = 'completed'
+           AND overall_score IS NOT NULL
+         ORDER BY COALESCE(completed_at, created_at) DESC
+         LIMIT 2`,
+        [userId]
+      ),
+      pool.query(
+        `SELECT DISTINCT TO_CHAR(COALESCE(completed_at, created_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS active_day
+         FROM presenz_sessions
+         WHERE clerk_user_id = $1
+         ORDER BY active_day DESC
+         LIMIT 365`,
+        [userId]
+      ),
+    ]);
+
+    const sessionsCompleted = Number(countRes.rows[0]?.completed_count ?? 0);
+
+    let scoreTrend = "—";
+    if (trendRes.rows.length >= 2) {
+      const latest = Number(trendRes.rows[0].score);
+      const previous = Number(trendRes.rows[1].score);
+      const diff = Math.round(latest - previous);
+      scoreTrend = diff > 0 ? `+${diff} pts` : diff < 0 ? `${diff} pts` : "0 pts";
+    } else if (trendRes.rows.length === 1) {
+      scoreTrend = "Baseline";
+    }
+
+    const activeDaySet = new Set(
+      daysRes.rows.map((r: { active_day: string }) => r.active_day)
+    );
+    const now = new Date();
+    const toUtcKey = (d: Date) => d.toISOString().slice(0, 10);
+    const todayUtc = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+    );
+    const yesterdayUtc = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1)
+    );
+
+    let streakDays = 0;
+    let cursor: Date | null = null;
+    if (activeDaySet.has(toUtcKey(todayUtc))) {
+      cursor = todayUtc;
+    } else if (activeDaySet.has(toUtcKey(yesterdayUtc))) {
+      cursor = yesterdayUtc;
+    }
+
+    while (cursor && activeDaySet.has(toUtcKey(cursor))) {
+      streakDays += 1;
+      cursor = new Date(
+        Date.UTC(
+          cursor.getUTCFullYear(),
+          cursor.getUTCMonth(),
+          cursor.getUTCDate() - 1
+        )
+      );
+    }
+
+    const activeStreak = `${streakDays} ${streakDays === 1 ? "day" : "days"}`;
+    return { sessionsCompleted, scoreTrend, activeStreak };
+  } catch (err) {
+    console.error("[dashboard] Quick stats query error:", err);
+    return { sessionsCompleted: 0, scoreTrend: "—", activeStreak: "0 days" };
+  }
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Page Component
@@ -172,15 +255,24 @@ export default async function DashboardPage() {
   }
 
   const user = session.user;
-  const firstName = user.name?.split(" ")[0] || "there";
+  const firstName = user.name?.trim().split(/\s+/)[0] || "there";
   const email = user.email || null;
   const name = user.name || null;
   const image = (user as { image?: string }).image || null;
 
-  const profile = await getOrCreateUserProfile(user.id, email, name, image);
+  const [profile, quickStatsData] = await Promise.all([
+    getOrCreateUserProfile(user.id, email, name, image),
+    getDashboardQuickStats(user.id),
+  ]);
 
   if (profile === null) {
-    return <DashboardContent firstName={firstName} profile={null} />;
+    return (
+      <DashboardContent
+        firstName={firstName}
+        profile={null}
+        quickStatsData={quickStatsData}
+      />
+    );
   }
 
   if (!profile.onboardingComplete) {
@@ -191,7 +283,13 @@ export default async function DashboardPage() {
     redirect("/dashboard/admin");
   }
 
-  return <DashboardContent firstName={firstName} profile={profile} />;
+  return (
+    <DashboardContent
+      firstName={firstName}
+      profile={profile}
+      quickStatsData={quickStatsData}
+    />
+  );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -201,11 +299,33 @@ export default async function DashboardPage() {
 function DashboardContent({
   firstName,
   profile,
+  quickStatsData,
 }: {
   firstName: string;
   profile: UserProfile | null;
+  quickStatsData: DashboardQuickStatsData;
 }) {
   const readinessScore = parseFloat(profile?.readinessScore ?? "0");
+  const quickStats = [
+    {
+      label: "Sessions Completed",
+      value: String(quickStatsData.sessionsCompleted),
+      icon: IconSessionsCompleted,
+      color: "#1A6EFF",
+    },
+    {
+      label: "Score Trend",
+      value: quickStatsData.scoreTrend,
+      icon: IconScoreTrend,
+      color: "#22C55E",
+    },
+    {
+      label: "Active Streak",
+      value: quickStatsData.activeStreak,
+      icon: IconActiveStreak,
+      color: "#F59E0B",
+    },
+  ];
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
@@ -303,7 +423,7 @@ function DashboardContent({
       </div>
 
       {/* Quick Stats */}
-      <div className="grid grid-cols-3 gap-4 mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
         {quickStats.map((stat) => {
           const Icon = stat.icon;
           return (

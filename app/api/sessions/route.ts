@@ -5,9 +5,14 @@ import { pool } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
+const VALID_MODULES = new Set(["landit", "orate", "c3st"]);
+
 /**
  * GET /api/sessions
- * Returns last 5 sessions for authenticated user across all modules
+ * Returns sessions for authenticated user across all modules.
+ * Optional query params:
+ *   - limit: integer 1..50 (default 5)
+ *   - module: "landit" | "orate" | "c3st"
  */
 export async function GET(req: NextRequest) {
   try {
@@ -18,30 +23,60 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Query presenz_sessions for the user (order by created_at DESC, limit 5)
-    const result = await pool.query(
-      `SELECT 
-        id, 
-        module, 
-        topic_or_scenario, 
-        status, 
-        turn_count, 
-        overall_score, 
-        created_at 
-       FROM presenz_sessions 
-       WHERE clerk_user_id = $1 
-       ORDER BY created_at DESC 
-       LIMIT 5`,
-      [userId]
-    );
+    const { searchParams } = new URL(req.url);
+    const rawLimit = searchParams.get("limit");
+    const parsedLimit = rawLimit ? parseInt(rawLimit, 10) : 5;
+    const limit =
+      Number.isFinite(parsedLimit) && parsedLimit > 0
+        ? Math.min(50, parsedLimit)
+        : 5;
 
-    const sessions = result.rows.map((row: any) => ({
+    const rawModule = searchParams.get("module");
+    const moduleFilter =
+      rawModule && VALID_MODULES.has(rawModule) ? rawModule : null;
+
+    const result = moduleFilter
+      ? await pool.query(
+          `SELECT 
+            id, 
+            module, 
+            topic_or_scenario, 
+            status, 
+            turn_count, 
+            overall_score, 
+            created_at 
+           FROM presenz_sessions 
+           WHERE clerk_user_id = $1 AND module = $2
+           ORDER BY created_at DESC 
+           LIMIT $3`,
+          [userId, moduleFilter, limit]
+        )
+      : await pool.query(
+          `SELECT 
+            id, 
+            module, 
+            topic_or_scenario, 
+            status, 
+            turn_count, 
+            overall_score, 
+            created_at 
+           FROM presenz_sessions 
+           WHERE clerk_user_id = $1 
+           ORDER BY created_at DESC 
+           LIMIT $2`,
+          [userId, limit]
+        );
+
+    const sessions = result.rows.map((row: Record<string, unknown>) => ({
       id: row.id,
       module: row.module,
       topicOrScenario: row.topic_or_scenario,
       status: row.status,
       turnCount: row.turn_count,
-      finalScore: row.overall_score ? parseFloat(row.overall_score) : null,
+      finalScore:
+        row.overall_score !== null && row.overall_score !== undefined
+          ? parseFloat(String(row.overall_score))
+          : null,
       createdAt: row.created_at,
     }));
 

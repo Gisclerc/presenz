@@ -81,6 +81,55 @@ export interface ResonancePlayHandle {
   stop: () => void;
 }
 
+let cachedTtsConfigured: boolean | null = null;
+let ttsConfigCheckPromise: Promise<boolean> | null = null;
+
+async function isServerTtsConfigured(): Promise<boolean> {
+  if (cachedTtsConfigured !== null) return cachedTtsConfigured;
+  if (!ttsConfigCheckPromise) {
+    ttsConfigCheckPromise = fetch("/api/resonance/characters")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const configured =
+          data && typeof data.ttsConfigured === "boolean"
+            ? data.ttsConfigured
+            : false;
+        cachedTtsConfigured = configured;
+        return configured;
+      })
+      .catch(() => {
+        cachedTtsConfigured = false;
+        return false;
+      });
+  }
+  return ttsConfigCheckPromise;
+}
+
+function speakWithBrowserFallback(
+  text: string,
+  voiceId: ResonanceVoiceId,
+  speed: number,
+  onEnd?: () => void
+): void {
+  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    const profile =
+      FALLBACK_VOICE_PROFILES[voiceId] ?? FALLBACK_VOICE_PROFILES.narrator;
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = "en-US";
+    utterance.rate = Math.min(2.0, Math.max(0.5, profile.rate * speed));
+    utterance.pitch = profile.pitch;
+
+    const selectedVoice = pickBrowserVoice(profile.gender);
+    if (selectedVoice) utterance.voice = selectedVoice;
+
+    utterance.onend = () => onEnd?.();
+    utterance.onerror = () => onEnd?.();
+    window.speechSynthesis.speak(utterance);
+  } else {
+    onEnd?.();
+  }
+}
+
 export async function speakWithResonanceVoice(options: {
   text: string;
   voiceId: ResonanceVoiceId;
@@ -99,12 +148,25 @@ export async function speakWithResonanceVoice(options: {
   stopResonancePlayback(audioRef);
   onStart?.();
 
+  const serverTtsAvailable = await isServerTtsConfigured();
+  if (!serverTtsAvailable) {
+    speakWithBrowserFallback(trimmed, voiceId, speed, onEnd);
+    return;
+  }
+
   try {
     const res = await fetch("/api/resonance/speak", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text: trimmed, voice_id: voiceId, speed }),
     });
+
+    if (res.status === 204) {
+      cachedTtsConfigured = false;
+      speakWithBrowserFallback(trimmed, voiceId, speed, onEnd);
+      return;
+    }
+
     if (!res.ok) throw new Error(`TTS failed: ${res.status}`);
 
     const blob = await res.blob();
@@ -125,22 +187,7 @@ export async function speakWithResonanceVoice(options: {
     audioRef.current = audio;
     await audio.play();
   } catch {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      const profile = FALLBACK_VOICE_PROFILES[voiceId] ?? FALLBACK_VOICE_PROFILES.narrator;
-      const utterance = new SpeechSynthesisUtterance(trimmed);
-      utterance.lang = "en-US";
-      utterance.rate = Math.min(2.0, Math.max(0.5, profile.rate * speed));
-      utterance.pitch = profile.pitch;
-
-      const selectedVoice = pickBrowserVoice(profile.gender);
-      if (selectedVoice) utterance.voice = selectedVoice;
-
-      utterance.onend = () => onEnd?.();
-      utterance.onerror = () => onEnd?.();
-      window.speechSynthesis.speak(utterance);
-    } else {
-      onEnd?.();
-    }
+    speakWithBrowserFallback(trimmed, voiceId, speed, onEnd);
   }
 }
 

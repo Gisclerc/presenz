@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useSession } from "@/lib/auth-client";
 import Link from "next/link";
 import { ArrowLeft, Wand2, Copy, CheckCircle, RotateCcw } from "lucide-react";
@@ -30,6 +30,7 @@ export default function CoverLetterPage() {
   const { data: _baSession, isPending: _baPending } = useSession();
   const userId = _baSession?.user?.id;
   const isLoaded = !_baPending;
+  const [mounted, setMounted] = useState(false);
   const [jobTitle, setJobTitle] = useState("");
   const [company, setCompany] = useState("");
   const [jobDescription, setJobDescription] = useState("");
@@ -39,7 +40,11 @@ export default function CoverLetterPage() {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
 
-  if (isLoaded && !userId) {
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (mounted && isLoaded && !userId) {
     return <GuestGate featureName="Cover Letter Generator" />;
   }
 

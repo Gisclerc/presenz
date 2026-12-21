@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useSession } from "@/lib/auth-client";
 import Link from "next/link";
 import { ArrowLeft, DollarSign, Search, AlertCircle, TrendingUp, ExternalLink } from "lucide-react";
@@ -53,6 +53,7 @@ export default function SalaryResearchPage() {
   const { data: _baSession, isPending: _baPending } = useSession();
   const userId = _baSession?.user?.id;
   const isLoaded = !_baPending;
+  const [mounted, setMounted] = useState(false);
   const [jobTitle, setJobTitle] = useState("");
   const [city, setCity] = useState("");
   const [experienceLevel, setExperienceLevel] = useState("mid");
@@ -60,7 +61,11 @@ export default function SalaryResearchPage() {
   const [salaryData, setSalaryData] = useState<SalaryData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  if (isLoaded && !userId) {
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (mounted && isLoaded && !userId) {
     return <GuestGate featureName="Salary Research" />;
   }
 
@@ -209,7 +214,7 @@ export default function SalaryResearchPage() {
               </h2>
             </div>
 
-            <div className="grid grid-cols-3 gap-4 mb-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
               <div className="text-center p-3 rounded-xl bg-chamber/60 border border-edge/10">
                 <div className="text-edge/60 text-xs mb-1">Floor</div>
                 <div className="text-clean font-black text-xl">{salaryData.salaryMinFormatted}</div>

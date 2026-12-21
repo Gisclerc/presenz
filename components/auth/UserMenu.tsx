@@ -25,9 +25,14 @@ interface UserMenuProps {
 
 export function UserMenu({ size = 32 }: UserMenuProps) {
   const { data: session } = useSession();
+  const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // Close menu on outside click
   useEffect(() => {
@@ -39,6 +44,19 @@ export function UserMenu({ size = 32 }: UserMenuProps) {
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+  // Keep SSR and initial client hydration DOM identical
+  if (!mounted) {
+    return (
+      <div className="flex items-center gap-1.5" aria-hidden="true">
+        <div
+          className="rounded-full bg-edge/10"
+          style={{ width: size, height: size }}
+        />
+        <div className="w-3 h-3" />
+      </div>
+    );
+  }
 
   if (!session?.user) return null;
 

@@ -8,6 +8,7 @@
 // Can be dropped into any server page as a client island.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { useState, useEffect } from "react";
 import IntakeModal from "./IntakeModal";
 import { useModuleIntake } from "@/hooks/useModuleIntake";
 import type { Module } from "@/hooks/useModuleIntake";
@@ -17,11 +18,16 @@ interface IntakeGateProps {
 }
 
 export default function IntakeGate({ module }: IntakeGateProps) {
+  const [mounted, setMounted] = useState(false);
   const { showIntakeModal, intakeData, isLoading, saveIntake, skipIntake } =
     useModuleIntake(module);
 
-  // Don't render during load to avoid flash
-  if (isLoading || !showIntakeModal) return null;
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  // Don't render during SSR or initial load to avoid hydration mismatch and flash
+  if (!mounted || isLoading || !showIntakeModal) return null;
 
   return (
     <IntakeModal

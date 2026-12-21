@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Nav } from "@/components/layout/Nav";
 import { Footer } from "@/components/layout/Footer";
-import { ArrowRight, Target, FileText, Map } from "lucide-react";
+import { ArrowRight, Target, FileText, DollarSign } from "lucide-react";
 
 export const metadata: Metadata = {
   title: {
     absolute: "Recruitment — The interview is in 48 hours. | Presenz",
   },
   description:
-    "AI-coached mock interviews. Resume intelligence. Job strategy. Everything you need to land the offer. Powered by Presenz.",
+    "AI-coached mock interviews. Resume intelligence. Cover letters and salary research. Everything you need to land the offer. Powered by Presenz.",
 };
 
 const features = [
@@ -28,18 +28,18 @@ const features = [
     color: "#1A6EFF",
   },
   {
-    icon: Map,
-    title: "Job Strategy",
+    icon: DollarSign,
+    title: "Cover Letters & Salary Research",
     description:
-      "Build your target list, timeline, and pitch plan. AI tracks your progress.",
+      "Generate tailored cover letters and benchmark market compensation so you negotiate every offer with data.",
     color: "#1A6EFF",
   },
 ];
 
 const problems = [
-  { problem: 'You freeze on &ldquo;tell me about yourself.&rdquo;', solution: "We run it 10 times until it's yours." },
+  { problem: 'You freeze on “tell me about yourself.”', solution: "We run it 10 times until it's yours." },
   { problem: "Your resume gets ignored.", solution: "We tell you exactly why." },
-  { problem: "You don't know what to say after 'hi.'", solution: "We do a full networking simulation." },
+  { problem: "You don't know what to ask for in compensation.", solution: "Know your market rate and negotiate with confidence." },
   { problem: "You blanked. It was the dream job.", solution: "Not again." },
 ];
 
@@ -56,7 +56,7 @@ export default function LandItPage() {
         <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="max-w-3xl">
             <span className="inline-block text-xs font-black tracking-widest uppercase text-signal bg-signal/10 px-3 py-1 rounded mb-6">
-              LAND
+              RECRUITMENT
             </span>
             <h1 className="text-5xl sm:text-6xl md:text-7xl font-black text-clean mb-6 leading-tight">
               The interview is
@@ -66,7 +66,7 @@ export default function LandItPage() {
               <span className="text-signal">Recruitment.</span>
             </h1>
             <p className="text-edge text-xl mb-10 max-w-xl">
-              AI-coached mock interviews. Resume intelligence. Job strategy.
+              AI-coached mock interviews. Resume intelligence. Cover letters &amp; salary research.
               Everything you need to land the offer.
             </p>
             <div className="flex flex-col sm:flex-row gap-4">

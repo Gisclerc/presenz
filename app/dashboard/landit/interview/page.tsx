@@ -164,6 +164,11 @@ export default function InterviewPrepPage() {
   const userId = _baSession?.user?.id;
   const isLoaded = !_baPending;
   const router = useRouter();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // ─── Setup state ───────────────────────────────────────────────────────────
   const [interviewMode, setInterviewMode] = useState<"career" | "academic">("career");
@@ -190,7 +195,7 @@ export default function InterviewPrepPage() {
 
   // ─── Page state ─────────────────────────────────────────────────────────────
   const [pageState, setPageState] = useState<PageState>("setup");
-  const [errorMessage, setErrorMessage] = useState("");
+  const [errorMessage] = useState("");
 
   // ─── Session state ──────────────────────────────────────────────────────────
   // Sprint R1 R04: Dead state removed (was only used by dead InterviewSessionRoomWrapper):
@@ -341,7 +346,7 @@ export default function InterviewPrepPage() {
     [effectiveJobTitle, effectiveIndustry, selectedRole, selectedType, intakeContext, router]
   );
 
-  if (isLoaded && !userId) {
+  if (mounted && isLoaded && !userId) {
     return <GuestGate featureName="Mock Interview" />;
   }
 
@@ -421,7 +426,7 @@ export default function InterviewPrepPage() {
   // ─────────────────────────────────────────────────────────────────────────
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12">
+    <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-12 overflow-x-hidden">
       {/* Back */}
       <Link
         href="/dashboard/landit"
@@ -444,11 +449,11 @@ export default function InterviewPrepPage() {
         </p>
 
         {/* Career vs Academic mode toggle */}
-        <div className="inline-flex p-1 rounded-xl bg-chamber/60 border border-edge/15">
+        <div className="flex flex-wrap sm:inline-flex gap-1 p-1 rounded-xl bg-chamber/60 border border-edge/15">
           <button
             type="button"
             onClick={() => switchMode("career")}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+            className={`flex-1 sm:flex-none min-h-[44px] px-4 py-2 rounded-lg text-xs font-bold transition-all ${
               !isAcademic
                 ? "bg-signal text-white shadow"
                 : "text-edge hover:text-clean"
@@ -459,7 +464,7 @@ export default function InterviewPrepPage() {
           <button
             type="button"
             onClick={() => switchMode("academic")}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+            className={`flex-1 sm:flex-none min-h-[44px] px-4 py-2 rounded-lg text-xs font-bold transition-all ${
               isAcademic
                 ? "bg-signal text-white shadow"
                 : "text-edge hover:text-clean"
@@ -479,7 +484,7 @@ export default function InterviewPrepPage() {
         )}
         {/* Primary fields */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
+          <div className="min-w-0">
             <label className="block text-edge/70 text-xs font-semibold uppercase tracking-wider mb-2">
               {isAcademic ? "Institution Type" : "Industry"}
             </label>
@@ -487,7 +492,7 @@ export default function InterviewPrepPage() {
               <select
                 value={selectedIndustry}
                 onChange={(e) => setSelectedIndustry(e.target.value)}
-                className="w-full bg-chamber/60 border border-edge/20 text-clean rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-signal/60 transition-colors appearance-none cursor-pointer"
+                className="w-full min-h-[44px] bg-chamber/60 border border-edge/20 text-clean rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-signal/60 transition-colors appearance-none cursor-pointer"
               >
                 <option value="" disabled className="text-edge/40">
                   {isAcademic ? "Select institution type" : "Select industry"}
@@ -509,12 +514,12 @@ export default function InterviewPrepPage() {
                 placeholder={isAcademic ? "Enter your institution type" : "Enter your industry"}
                 value={customIndustry}
                 onChange={(e) => setCustomIndustry(e.target.value)}
-                className="mt-2 w-full bg-chamber/60 border border-edge/20 text-clean placeholder-edge/40 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-signal/60 transition-colors"
+                className="mt-2 w-full min-h-[44px] bg-chamber/60 border border-edge/20 text-clean placeholder-edge/40 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-signal/60 transition-colors"
               />
             )}
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label className="block text-edge/70 text-xs font-semibold uppercase tracking-wider mb-2">
               {isAcademic ? "Target School / Program (Optional)" : "Target Role / Job Title"}
             </label>
@@ -527,13 +532,13 @@ export default function InterviewPrepPage() {
               }
               value={jobTitle}
               onChange={(e) => setJobTitle(e.target.value)}
-              className="w-full bg-chamber/60 border border-edge/20 text-clean placeholder-edge/40 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-signal/60 transition-colors"
+              className="w-full min-h-[44px] bg-chamber/60 border border-edge/20 text-clean placeholder-edge/40 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-signal/60 transition-colors"
             />
           </div>
         </div>
 
         {/* Experience level / Grade level */}
-        <div>
+        <div className="min-w-0">
           <label className="block text-edge/70 text-xs font-semibold uppercase tracking-wider mb-2">
             {isAcademic ? "Grade / Academic Level" : "Experience Level"}
           </label>
@@ -543,7 +548,7 @@ export default function InterviewPrepPage() {
                 key={role}
                 type="button"
                 onClick={() => setSelectedRole(role)}
-                className={`px-3 py-2.5 rounded-xl border text-xs font-medium transition-all duration-200 text-left ${
+                className={`min-w-0 min-h-[44px] flex items-center px-3 py-2.5 rounded-xl border text-xs font-medium transition-all duration-200 text-left ${
                   selectedRole === role
                     ? "bg-signal/10 border-signal text-clean"
                     : "bg-chamber/40 border-edge/10 text-edge hover:border-edge/30"
@@ -556,7 +561,7 @@ export default function InterviewPrepPage() {
         </div>
 
         {/* Session type */}
-        <div>
+        <div className="min-w-0">
           <label className="block text-edge/70 text-xs font-semibold uppercase tracking-wider mb-2">
             {isAcademic ? "Question Focus" : "Interview Type"}
           </label>
@@ -566,7 +571,7 @@ export default function InterviewPrepPage() {
                 key={type.id}
                 type="button"
                 onClick={() => setSelectedType(type.id)}
-                className={`p-4 rounded-xl border text-left transition-all duration-200 ${
+                className={`min-w-0 p-4 rounded-xl border text-left transition-all duration-200 ${
                   selectedType === type.id
                     ? "bg-signal/10 border-signal"
                     : "bg-chamber/40 border-edge/10 hover:border-edge/30"
@@ -596,7 +601,7 @@ export default function InterviewPrepPage() {
         {canStart && (
           <div className="p-4 rounded-xl bg-signal/5 border border-signal/10">
             <div className="flex items-center gap-3">
-              <div className="flex gap-3 text-xs text-edge/70">
+              <div className="flex flex-wrap gap-3 text-xs text-edge/70">
                 <span className="flex items-center gap-1">
                   <Mic size={12} className="text-signal" /> AI will ask {TOTAL_QUESTIONS} questions
                 </span>

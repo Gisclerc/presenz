@@ -16,11 +16,16 @@ const navLinks = [
 ];
 
 export function Nav() {
+  const [mounted, setMounted] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
   const { data: session } = useSession();
-  const isSignedIn = !!session?.user;
+  const isSignedIn = mounted && !!session?.user;
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 20);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useSession } from "@/lib/auth-client";
 import Link from "next/link";
 import { ArrowLeft, Upload, FileText, CheckCircle, AlertCircle, Brain, TrendingUp, AlertTriangle, Tag } from "lucide-react";
@@ -38,14 +38,41 @@ export default function ResumeUploadPage() {
   const { data: _baSession, isPending: _baPending } = useSession();
   const userId = _baSession?.user?.id;
   const isLoaded = !_baPending;
+  const [mounted, setMounted] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [analysis, setAnalysis] = useState<ResumeAnalysis | null>(null);
   const [uploadedFilename, setUploadedFilename] = useState("");
+  const [isSavedAnalysis, setIsSavedAnalysis] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!isLoaded || !userId) return;
+    let cancelled = false;
+
+    fetch("/api/landit/resume")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data?.analysis) return;
+        setAnalysis(data.analysis);
+        setUploadedFilename(data.resume?.filename || "Saved Resume");
+        setIsSavedAnalysis(true);
+      })
+      .catch(() => {
+        // Non-fatal: user can still upload a new resume
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoaded, userId]);
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -57,7 +84,7 @@ export default function ResumeUploadPage() {
     }
   }, []);
 
-  if (isLoaded && !userId) {
+  if (mounted && isLoaded && !userId) {
     return <GuestGate featureName="Resume Analysis" />;
   }
 
@@ -128,6 +155,7 @@ export default function ResumeUploadPage() {
       setUploadedFilename(data.filename || file.name);
       if (data.analysis) {
         setAnalysis(data.analysis);
+        setIsSavedAnalysis(false);
       } else if (data.analysisError) {
         setAnalysisError(data.analysisError);
       }
@@ -152,6 +180,7 @@ export default function ResumeUploadPage() {
     setFile(null);
     setAnalysis(null);
     setUploadedFilename("");
+    setIsSavedAnalysis(false);
     setError(null);
     setAnalysisError(null);
   };
@@ -171,6 +200,26 @@ export default function ResumeUploadPage() {
       {/* Results view */}
       {analysis && (
         <div className="space-y-6">
+          {/* Saved analysis banner */}
+          <div className="px-4 py-3 rounded-xl bg-chamber/60 border border-edge/15 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <FileText size={15} className="text-signal shrink-0" />
+              <span className="text-xs text-edge truncate">
+                <span className="text-clean font-semibold">
+                  {isSavedAnalysis ? "Saved analysis" : "Latest analysis"}
+                </span>
+                {uploadedFilename ? ` · ${uploadedFilename}` : ""}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={reset}
+              className="shrink-0 text-xs font-semibold text-signal hover:text-clean border border-signal/30 hover:border-signal/60 bg-signal/10 px-3 py-1.5 rounded-full transition-all"
+            >
+              Upload New Resume
+            </button>
+          </div>
+
           {/* ATS Score */}
           <div className={`p-6 rounded-2xl border ${scoreBg} text-center`}>
             <p className="text-edge/70 text-xs font-semibold uppercase tracking-wider mb-1">ATS Score</p>
