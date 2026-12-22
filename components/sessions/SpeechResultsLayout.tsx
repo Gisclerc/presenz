@@ -121,20 +121,20 @@ function MetricCard({
   definition?: string;
 }) {
   return (
-    <div className="flex-1 min-w-0 rounded-xl border border-white/8 bg-white/4 p-5 flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <span className="text-xs text-edge/50 uppercase tracking-widest font-medium">
+    <div className="min-w-0 rounded-xl border border-white/8 bg-white/4 p-4 flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] sm:text-xs text-edge/50 uppercase tracking-wider font-medium truncate">
           {label}
         </span>
         <div
-          className="w-8 h-8 rounded-lg flex items-center justify-center"
+          className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
           style={{ backgroundColor: `${color}18` }}
         >
           <Icon size={15} style={{ color }} />
         </div>
       </div>
       <div className="flex items-end gap-1">
-        <span className="text-3xl font-bold text-edge">{value}</span>
+        <span className="text-2xl sm:text-3xl font-bold text-edge tabular-nums">{value}</span>
         {unit && (
           <span className="text-edge/40 text-sm mb-1">{unit}</span>
         )}
@@ -189,7 +189,7 @@ function CoachingCard({
   icon?: string;
 }) {
   return (
-    <div className="flex-1 min-w-0 rounded-xl border border-white/8 bg-white/4 p-5 flex flex-col gap-3">
+    <div className="min-w-0 rounded-xl border border-white/8 bg-white/4 p-5 flex flex-col gap-3">
       <div className="flex items-start gap-3">
         {icon && (
           <span className="text-xl leading-none mt-0.5" aria-hidden>
@@ -317,7 +317,7 @@ export default function SpeechResultsLayout({
           <h3 className="text-edge/40 text-xs uppercase tracking-widest font-medium">
             Key Metrics
           </h3>
-          <div className="flex gap-3 flex-wrap">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <MetricCard
               label="Clarity"
               value={clarityScore}
@@ -407,7 +407,7 @@ export default function SpeechResultsLayout({
             <h3 className="text-edge/40 text-xs uppercase tracking-widest font-medium">
               Coaching Recommendations
             </h3>
-            <div className="flex gap-3 flex-wrap">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               {recommendations.slice(0, 3).map((rec, i) => (
                 <CoachingCard
                   key={i}

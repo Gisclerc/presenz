@@ -148,7 +148,7 @@ function SessionRow({ session, index }: { session: OratSession; index: number })
 
         {/* Metrics */}
         <div className="flex items-center gap-4 flex-shrink-0">
-          {wpm && (
+          {typeof wpm === "number" && wpm > 0 && (
             <div className="text-center hidden sm:block">
               <div className="text-clean text-sm font-bold">{wpm}</div>
               <div className="text-edge/50 text-xs">WPM</div>
