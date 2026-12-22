@@ -3,7 +3,7 @@
 //
 // Speech Session State Machine — for Development (speech coaching module)
 // Owns: Universal mic lifecycle (via useMicInput: Web Speech API + MediaRecorder
-//       Gemini STT fallback), editable transcript state, WPM calc, analysis
+//       Gemini STT fallback), live voice transcript state, WPM calc, analysis
 //
 // State machine transitions:
 //
@@ -13,7 +13,7 @@
 //   ready | paused | recording | error ─► analyzing (submitForAnalysis called)
 //   analyzing ─────────────────► results     (API response received)
 //   analyzing | any ───────────► error       (recoverable — never bricks session)
-//   error ─────────────────────► ready|paused (clearError / setTranscript / startRecording)
+//   error ─────────────────────► ready|paused (clearError / startRecording)
 //   any ───────────────────────► idle        (reset called)
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -66,7 +66,7 @@ export interface SpeechAnalysisResult {
 export interface UseSpeechSession {
   // ── State ─────────────────────────────────────────────────────────────────
   state: SpeechSessionState;
-  transcript: string;           // Accumulated / editable final transcript
+  transcript: string;           // Accumulated voice transcript
   interimTranscript: string;    // Real-time partial transcript (Web Speech mode)
   wordCount: number;
   estimatedWPM: number;
@@ -74,13 +74,13 @@ export interface UseSpeechSession {
   isRecording: boolean;
   isTranscribing: boolean;
   isSupported: boolean;
+  micMode: "speech" | "recorder";
   results: SpeechAnalysisResult | null;
   error: string | null;
   // ── Actions ───────────────────────────────────────────────────────────────
   setupComplete: () => void;
   startRecording: () => void;
   stopRecording: () => void;
-  setTranscript: (text: string) => void;
   clearError: () => void;
   submitForAnalysis: (config: SpeechConfig) => Promise<void>;
   reset: () => void;
@@ -101,7 +101,6 @@ type SpeechAction =
   | { type: "RECORDING_STARTED" }
   | { type: "RECORDING_STOPPED" }
   | { type: "TRANSCRIPT_UPDATE"; final: string }
-  | { type: "SET_TRANSCRIPT"; text: string }
   | { type: "CLEAR_ERROR" }
   | { type: "TICK" }
   | { type: "SUBMIT_ANALYSIS"; transcript: string }
@@ -146,19 +145,6 @@ function reducer(
       return {
         ...state,
         transcript: action.final,
-      };
-
-    case "SET_TRANSCRIPT":
-      return {
-        ...state,
-        transcript: action.text,
-        error: null,
-        sessionState:
-          state.sessionState === "error"
-            ? state.durationSeconds > 0
-              ? "paused"
-              : "ready"
-            : state.sessionState,
       };
 
     case "CLEAR_ERROR":
@@ -234,7 +220,7 @@ export function useSpeechSession(): UseSpeechSession {
 
   // Timer interval ref
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  // Accumulated / manually edited transcript ref (always current across async calls)
+  // Accumulated voice transcript ref (always current across async calls)
   const accumulatedTranscriptRef = useRef<string>("");
 
   // ── Timer management ───────────────────────────────────────────────────────
@@ -260,7 +246,10 @@ export function useSpeechSession(): UseSpeechSession {
     },
     onError: (message: string) => {
       stopTimer();
-      dispatch({ type: "SET_ERROR", error: message });
+      const sanitizedError = /\b(type|typing)\b/i.test(message)
+        ? "Microphone access is required for Development drills. Allow microphone permissions in a supported browser (Chrome, Safari, Edge, or Firefox) and try again."
+        : message;
+      dispatch({ type: "SET_ERROR", error: sanitizedError });
     },
     lang: "en-US",
   });
@@ -295,15 +284,6 @@ export function useSpeechSession(): UseSpeechSession {
     dispatch({ type: "CLEAR_ERROR" });
   }, []);
 
-  const setTranscript = useCallback(
-    (text: string) => {
-      accumulatedTranscriptRef.current = text;
-      mic.syncTranscript(text);
-      dispatch({ type: "SET_TRANSCRIPT", text });
-    },
-    [mic]
-  );
-
   const startRecording = useCallback(() => {
     const current = stateRef.current;
     if (
@@ -317,12 +297,13 @@ export function useSpeechSession(): UseSpeechSession {
     if (!mic.isSupported) {
       dispatch({
         type: "SET_ERROR",
-        error: "Voice input is not supported in this browser. Please type or paste your speech below.",
+        error:
+          "Microphone access is required for Development drills. Please use Chrome, Safari, Edge, or Firefox with a working microphone.",
       });
       return;
     }
 
-    // Recover cleanly from any previous error and keep manually typed text in sync
+    // Recover cleanly from any previous error and preserve accumulated voice transcript
     if (current.sessionState === "error") {
       dispatch({ type: "CLEAR_ERROR" });
     }
@@ -364,6 +345,15 @@ export function useSpeechSession(): UseSpeechSession {
         stopTimer();
       }
 
+      if (current.durationSeconds < 1) {
+        dispatch({
+          type: "SET_ERROR",
+          error:
+            "Please record your speech using the microphone so we can measure your vocal delivery and pacing.",
+        });
+        return;
+      }
+
       const finalTranscript = [accumulatedTranscriptRef.current.trim(), liveInterim]
         .filter(Boolean)
         .join(" ")
@@ -373,7 +363,7 @@ export function useSpeechSession(): UseSpeechSession {
         dispatch({
           type: "SET_ERROR",
           error:
-            "Please speak or type at least a few sentences (20+ characters) before analyzing.",
+            "Please speak at least a few sentences (20+ characters) into your microphone before analyzing.",
         });
         return;
       }
@@ -393,7 +383,7 @@ export function useSpeechSession(): UseSpeechSession {
             transcript: finalTranscript,
             drillType: config.mode ?? "Custom",
             topic: config.topic ?? "",
-            duration: current.durationSeconds > 0 ? current.durationSeconds : null,
+            duration: current.durationSeconds,
             targetAudience: config.targetAudience ?? "General Audience",
             intakeContext: config.intakeContext ?? undefined,
           }),
@@ -462,12 +452,12 @@ export function useSpeechSession(): UseSpeechSession {
     isRecording: state.sessionState === "recording" || mic.isRecording,
     isTranscribing: mic.isTranscribing,
     isSupported: mic.isSupported,
+    micMode: mic.mode,
     results: state.results,
     error: state.error,
     setupComplete,
     startRecording,
     stopRecording,
-    setTranscript,
     clearError,
     submitForAnalysis,
     reset,

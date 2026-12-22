@@ -112,6 +112,13 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  if (typeof duration !== "number" || !Number.isFinite(duration) || duration <= 0) {
+    return NextResponse.json(
+      { error: "A recorded voice session is required to analyze vocal delivery and pacing." },
+      { status: 400 }
+    );
+  }
+
   // ─── Local calculations ────────────────────────────────────────────────────
   // ─── Rate limiting (per-user, 30s cooldown) ─────────────────────────────────
   try {
@@ -136,8 +143,7 @@ export async function POST(req: NextRequest) {
   }
 
   const wordCount = countWords(transcript);
-  // Handle null duration (user typed text without recording)
-  const wpm = duration && duration > 0 ? calcWPM(wordCount, duration) : 0;
+  const wpm = calcWPM(wordCount, duration);
   const pacingVerdict = wpm > 0 ? getPacingVerdict(wpm) : "ideal";
   const fillerData = countFillers(transcript);
 
@@ -260,9 +266,14 @@ For context: ${drillType === "Investor Pitch" ? "This is a pitch context — str
       wordCount,
     };
 
-    const topicOrScenario = topic
-      ? `${drillType} — ${topic}`
-      : drillType || "Speech Practice";
+    const safeDrillType =
+      typeof drillType === "string" && drillType.trim()
+        ? drillType.trim()
+        : "Speech Practice";
+    const safeTopic = typeof topic === "string" ? topic.trim() : "";
+    const topicOrScenario = safeTopic
+      ? `${safeDrillType} — ${safeTopic}`
+      : safeDrillType;
 
     const assistantFeedbackText = [
       aiAnalysis.whatWentWell,

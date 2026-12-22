@@ -171,6 +171,7 @@ export default function SpeechSessionRoom({
 
   const canSubmit =
     transcript.trim().length > 0 &&
+    elapsedSeconds > 0 &&
     !isSubmitting &&
     !isProcessing &&
     !session.isTranscribing;
@@ -194,7 +195,7 @@ export default function SpeechSessionRoom({
   }
 
   async function handleSubmit() {
-    if (!transcript.trim()) return;
+    if (!canSubmit) return;
     const config: SpeechConfig = speechConfig ?? {
       mode: drillType,
       topic,
@@ -372,7 +373,7 @@ export default function SpeechSessionRoom({
           </div>
         </section>
 
-        {/* ── EDITABLE LIVE TRANSCRIPT AREA ───────────────────────────── */}
+        {/* ── LIVE VOICE TRANSCRIPT (READ-ONLY) ───────────────────────── */}
         <section className="w-full max-w-2xl">
           <div className="rounded-xl border border-white/8 bg-chamber overflow-hidden">
             <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/8">
@@ -387,30 +388,43 @@ export default function SpeechSessionRoom({
                   <Loader2 size={12} className="animate-spin" />
                   Transcribing audio…
                 </span>
+              ) : recordingState === "recording" ? (
+                <span className="inline-flex items-center gap-1.5 text-xs text-flag font-medium">
+                  <span className="w-2 h-2 rounded-full bg-flag animate-pulse" />
+                  Listening…
+                </span>
               ) : (
-                <span className="text-edge/35 text-xs">
-                  Speak or type directly
+                <span className="text-edge/40 text-xs">
+                  Voice input required
                 </span>
               )}
             </div>
 
-            <div className="p-3 sm:p-4">
-              <textarea
-                aria-label="Speech transcript"
-                value={transcript}
-                onChange={(e) => session.setTranscript(e.target.value)}
-                disabled={isSubmitting || session.isTranscribing}
-                rows={5}
-                placeholder="Tap Start Recording to speak, or type / paste your speech here…"
-                className="w-full min-h-[136px] resize-y bg-transparent text-clean placeholder:text-edge/30 text-sm leading-relaxed focus:outline-none disabled:opacity-60"
-              />
-              {recordingState === "recording" && session.interimTranscript && (
-                <p
-                  aria-live="polite"
-                  className="mt-2 pt-2 border-t border-white/8 text-xs text-edge/60 italic leading-relaxed"
-                >
-                  {session.interimTranscript}
-                  <span className="inline-block w-0.5 h-3.5 bg-edge/60 ml-1 animate-pulse align-middle" />
+            <div
+              aria-live="polite"
+              aria-label="Live voice transcript"
+              className="min-h-[136px] max-h-[240px] overflow-y-auto p-4"
+            >
+              {transcript || session.interimTranscript ? (
+                <p className="text-clean text-sm leading-relaxed whitespace-pre-wrap">
+                  {transcript}
+                  {transcript && session.interimTranscript ? " " : ""}
+                  {session.interimTranscript && (
+                    <span className="text-edge/60 italic">
+                      {session.interimTranscript}
+                    </span>
+                  )}
+                  {recordingState === "recording" && (
+                    <span className="inline-block w-0.5 h-4 bg-edge/60 ml-1 animate-pulse align-middle" />
+                  )}
+                </p>
+              ) : recordingState === "recording" ? (
+                <p className="text-edge/50 text-sm italic leading-relaxed">
+                  Listening to your voice… speak naturally and tap Stop when finished.
+                </p>
+              ) : (
+                <p className="text-edge/35 text-sm italic leading-relaxed">
+                  Tap Start Recording and speak clearly into your microphone — your vocal delivery and live transcript will appear here.
                 </p>
               )}
             </div>

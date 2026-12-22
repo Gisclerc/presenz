@@ -613,7 +613,7 @@ export default function OratePracticeSession() {
         </span>
         <h1 className="text-3xl font-black text-clean mb-2">Development Drill</h1>
         <p className="text-edge text-sm">
-          Speak or type your speech. Presenz catches your filler words, analyzes your pacing, and coaches you in real time.
+          Speak out loud into your microphone. Presenz catches your filler words, analyzes your pacing, and coaches your vocal delivery in real time.
         </p>
       </div>
 
