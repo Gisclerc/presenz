@@ -16,6 +16,8 @@ const scenarios = [
     duration: "15-20 min",
     industry: "Career",
     color: "#1A6EFF",
+    buttonBg: "#1A6EFF",
+    buttonText: "#FFFFFF",
     available: true,
   },
   {
@@ -28,6 +30,8 @@ const scenarios = [
     duration: "20-25 min",
     industry: "Workplace",
     color: "#F59E0B",
+    buttonBg: "#F59E0B",
+    buttonText: "#0A0E17",
     available: true,
   },
   {
@@ -40,6 +44,8 @@ const scenarios = [
     duration: "15-20 min",
     industry: "Academic",
     color: "#22C55E",
+    buttonBg: "#15803D",
+    buttonText: "#FFFFFF",
     available: true,
   },
   {
@@ -52,6 +58,8 @@ const scenarios = [
     duration: "20-30 min",
     industry: "Startup",
     color: "#EF4444",
+    buttonBg: "#DC2626",
+    buttonText: "#FFFFFF",
     available: true,
   },
   {
@@ -63,10 +71,20 @@ const scenarios = [
     difficulty: "Advanced",
     duration: "20-25 min",
     industry: "Leadership",
-    color: "#C8C8C8",
+    color: "#38BDF8",
+    buttonBg: "#0369A1",
+    buttonText: "#FFFFFF",
     available: true,
   },
 ];
+
+const GOAL_TO_SCENARIO_ID: Record<string, string> = {
+  salary_negotiation: "negotiation",
+  conflict: "manager-conflict",
+  job_interview: "college-interview",
+  investor_pitch: "hostile-pitch",
+  crisis: "crisis-comm",
+};
 
 const difficultyColor: Record<string, string> = {
   Beginner: "#22C55E",
@@ -78,6 +96,7 @@ const difficultyColor: Record<string, string> = {
 export default function C3STPage() {
   const [selectedScenario, setSelectedScenario] = useState<string | null>(null);
   const [planTier, setPlanTier] = useState<string>("free");
+  const [scenarioGoals, setScenarioGoals] = useState<string[]>([]);
 
   // Load user plan from profile
   useEffect(() => {
@@ -95,28 +114,87 @@ export default function C3STPage() {
     loadPlanTier();
   }, []);
 
+  // Load intake scenario goals from localStorage with cross-device API fallback
+  useEffect(() => {
+    let cancelled = false;
+    const loadGoals = async () => {
+      try {
+        const raw = localStorage.getItem("presenz_intake_c3st");
+        if (raw) {
+          const parsed = JSON.parse(raw) as { c3st_scenario_goals?: unknown };
+          if (Array.isArray(parsed?.c3st_scenario_goals) && parsed.c3st_scenario_goals.length > 0) {
+            if (!cancelled) {
+              setScenarioGoals(
+                parsed.c3st_scenario_goals.filter((g): g is string => typeof g === "string")
+              );
+            }
+            return;
+          }
+        }
+      } catch {
+        // Fall back to API
+      }
+
+      try {
+        const res = await fetch("/api/user/module-preferences?module=c3st");
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        const goals = data?.preferences?.c3st_scenario_goals;
+        if (!cancelled && Array.isArray(goals)) {
+          setScenarioGoals(goals.filter((g: unknown): g is string => typeof g === "string"));
+        }
+      } catch {
+        // Non-fatal
+      }
+    };
+    loadGoals();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const isPaidBetaLocked =
     process.env.NEXT_PUBLIC_ENABLE_PAID_GATES === "true" &&
     planTier === "student";
 
-  const selected = scenarios.find((s) => s.id === selectedScenario);
+  const recommendedScenarioIds = new Set(
+    scenarioGoals
+      .map((goal) => GOAL_TO_SCENARIO_ID[goal])
+      .filter((id): id is string => Boolean(id))
+  );
+
+  const orderedScenarios = [...scenarios].sort((a, b) => {
+    const aRec = recommendedScenarioIds.has(a.id) ? 0 : 1;
+    const bRec = recommendedScenarioIds.has(b.id) ? 0 : 1;
+    return aRec - bRec;
+  });
+
+  const selected = orderedScenarios.find((s) => s.id === selectedScenario);
 
   return (
     <>
       <IntakeGate module="c3st" />
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
       {/* Header */}
-      <div className="mb-10">
-        <span className="text-cleared text-xs font-black uppercase tracking-widest block mb-2">
-          Learning · Performance Simulation
-        </span>
-        <h1 className="text-3xl font-black text-clean mb-3">
-          The room you fear. Practice it here.
-        </h1>
-        <p className="text-edge text-sm max-w-lg">
-          Learning puts you in high-stakes scenarios — in a safe environment. Build
-          composure, sharpen decisions, and perform when it matters.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-10">
+        <div>
+          <span className="text-cleared text-xs font-black uppercase tracking-widest block mb-2">
+            Learning · Performance Simulation
+          </span>
+          <h1 className="text-3xl font-black text-clean mb-3">
+            The room you fear. Practice it here.
+          </h1>
+          <p className="text-edge text-sm max-w-lg">
+            Learning puts you in high-stakes scenarios — in a safe environment. Build
+            composure, sharpen decisions, and perform when it matters.
+          </p>
+        </div>
+        <Link
+          href="/dashboard/sessions?module=c3st"
+          className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-full border border-edge/20 hover:border-cleared/40 text-edge hover:text-clean text-xs font-semibold transition-all self-start sm:self-auto flex-shrink-0"
+        >
+          Past Sessions <ArrowRight size={13} />
+        </Link>
       </div>
 
       {isPaidBetaLocked && (
@@ -149,7 +227,9 @@ export default function C3STPage() {
           <h2 className="text-edge text-xs font-black uppercase tracking-wider mb-4">
             Select a Scenario
           </h2>
-          {scenarios.map((scenario) => (
+          {orderedScenarios.map((scenario) => {
+            const isRecommended = recommendedScenarioIds.has(scenario.id);
+            return (
             <button
               key={scenario.id}
               onClick={() => setSelectedScenario(scenario.id)}
@@ -168,6 +248,11 @@ export default function C3STPage() {
                   <span className="text-clean font-bold text-sm truncate">
                     {scenario.title}
                   </span>
+                  {isRecommended && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-cleared/15 text-cleared border border-cleared/30 flex-shrink-0">
+                      Recommended
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <span
@@ -191,7 +276,8 @@ export default function C3STPage() {
                 }`}
               />
             </button>
-          ))}
+            );
+          })}
         </div>
 
         {/* Scenario detail */}
@@ -216,13 +302,18 @@ export default function C3STPage() {
                     >
                       {selected.difficulty}
                     </span>
+                    {recommendedScenarioIds.has(selected.id) && (
+                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-cleared/15 text-cleared border border-cleared/30">
+                        Recommended
+                      </span>
+                    )}
                   </div>
                   <h2 className="text-clean font-black text-2xl">
                     {selected.title}
                   </h2>
                   <p
                     className="text-sm mt-1"
-                    style={{ color: `${selected.color}99` }}
+                    style={{ color: selected.color }}
                   >
                     {selected.subtitle}
                   </p>
@@ -275,8 +366,8 @@ export default function C3STPage() {
               ) : (
                 <Link
                   href={`/dashboard/learning/session/${selected.id}`}
-                  className="w-full inline-flex items-center justify-center gap-2 font-bold py-4 rounded-full transition-all text-white"
-                  style={{ backgroundColor: selected.color }}
+                  className="w-full inline-flex items-center justify-center gap-2 font-bold py-4 rounded-full transition-all hover:opacity-90"
+                  style={{ backgroundColor: selected.buttonBg, color: selected.buttonText }}
                 >
                   Start Simulation <ArrowRight size={16} />
                 </Link>

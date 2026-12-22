@@ -15,14 +15,32 @@ export const maxDuration = 60; // Allow up to 60s for final-turn triple Gemini c
 // =====================================================================
 // SCENARIO PERSONAS — character system prompts for each scenario
 // =====================================================================
-const SCENARIO_PERSONAS: Record<string, {
+interface ScenarioPersona {
+  title: string;
+  description: string;
+  industry: string;
+  difficulty: "beginner" | "intermediate" | "advanced" | "expert";
+  estimatedMinutes: number;
+  color: string;
+  situationBriefing: string;
   characterName: string;
   characterRole: string;
   systemPrompt: string;
   openingLine: string;
   maxTurns: number;
-}> = {
+}
+
+const SCENARIO_PERSONAS: Record<string, ScenarioPersona> = {
   negotiation: {
+    title: "Offer Negotiation",
+    description:
+      "You've received a job offer $15K below your target. The hiring manager is waiting. Negotiate with confidence, not desperation.",
+    industry: "Career",
+    difficulty: "intermediate",
+    estimatedMinutes: 18,
+    color: "#1A6EFF",
+    situationBriefing:
+      "You received an offer for the Software Engineer role at Apex Technologies. The base salary is $95,000 — $15,000 below your target of $110,000. The recruiter, Sarah Chen, is available now for a call. You have data supporting your range. This is your shot.",
     characterName: "Sarah Chen",
     characterRole: "Senior Recruiter, Apex Technologies",
     maxTurns: 6,
@@ -51,6 +69,15 @@ CONVERSATION RULES:
   },
 
   "manager-conflict": {
+    title: "Difficult Manager Conversation",
+    description:
+      "Your manager has been undermining your work in team meetings. You need to address it directly without burning the relationship.",
+    industry: "Workplace",
+    difficulty: "advanced",
+    estimatedMinutes: 22,
+    color: "#F59E0B",
+    situationBriefing:
+      "Your manager, David Ortiz, has been publicly dismissing your contributions in team standups for 3 weeks. It's affecting your reputation and morale. You've requested a 1:1. The goal: address the pattern directly, understand what's behind it, and establish a path forward — without burning the relationship.",
     characterName: "David Ortiz",
     characterRole: "Engineering Manager",
     maxTurns: 6,
@@ -78,6 +105,15 @@ CONVERSATION RULES:
   },
 
   "college-interview": {
+    title: "College Admissions Interview",
+    description:
+      "You're interviewing with an alumni interviewer from your dream school. One shot to stand out from 40,000 applicants.",
+    industry: "Academic",
+    difficulty: "beginner",
+    estimatedMinutes: 18,
+    color: "#22C55E",
+    situationBriefing:
+      "You're in a 30-minute alumni interview for admission to your first-choice university. Your interviewer, Dr. Patricia Walsh (Class of 2003), will ask about your academic interests, extracurriculars, and why this school. Your application was strong — this interview seals it.",
     characterName: "Dr. Patricia Walsh",
     characterRole: "Alumni Interviewer, Class of 2003",
     maxTurns: 6,
@@ -113,6 +149,15 @@ CONVERSATION RULES:
   },
 
   "hostile-pitch": {
+    title: "Hostile Investor Q&A",
+    description:
+      "You've just finished your startup pitch. Three skeptical investors are firing hard questions. Your company's funding depends on this.",
+    industry: "Startup",
+    difficulty: "expert",
+    estimatedMinutes: 25,
+    color: "#EF4444",
+    situationBriefing:
+      "You just finished your 5-minute pitch for your SaaS startup to a panel at Apex Ventures. You're asking for $2M seed. The three investors in the room are known for hard, fast questioning. They didn't look impressed during your pitch. Now it's Q&A time.",
     characterName: "Investor Panel",
     characterRole: "Apex Ventures — Marcus Webb, Priya Sharma, and Jin Lee",
     maxTurns: 7,
@@ -144,6 +189,15 @@ CONVERSATION RULES:
   },
 
   "crisis-comm": {
+    title: "Team Crisis Communication",
+    description:
+      "Your team just shipped a critical bug that took down production for a major client. You're the one who has to address the team.",
+    industry: "Leadership",
+    difficulty: "advanced",
+    estimatedMinutes: 22,
+    color: "#38BDF8",
+    situationBriefing:
+      "Your team's last deploy introduced a critical bug that took down your company's largest client for 90 minutes. Revenue impact: $80K. It's 4:45 PM on a Friday. The team is shaken, leadership is asking for answers, and the client is demanding a post-mortem. You need to address your team first.",
     characterName: "Alex Rivera",
     characterRole: "Senior Engineer — Your Team",
     maxTurns: 6,
@@ -231,6 +285,16 @@ interface ConversationTurn {
   content: string;
 }
 
+interface TurnScorePayload {
+  composure: number;
+  communication: number;
+  decisionQuality: number;
+  feedback: string;
+  composureNote?: string;
+  communicationNote?: string;
+  decisionNote?: string;
+}
+
 interface SessionRequest {
   action: "start" | "respond" | "autosave" | "check" | "abandon";
   scenarioId?: string;
@@ -240,6 +304,50 @@ interface SessionRequest {
   intakeContext?: C3STIntakeData;
   turnCount?: number;
   topicOrScenario?: string | null;
+  turnScores?: TurnScorePayload[];
+}
+
+async function resolveOrSeedScenarioUuid(
+  slug: string,
+  persona: ScenarioPersona
+): Promise<string | null> {
+  const existing = await pool.query(
+    `SELECT id FROM presenz_scenarios WHERE slug = $1 LIMIT 1`,
+    [slug]
+  );
+  if (existing.rows[0]?.id) {
+    return existing.rows[0].id as string;
+  }
+
+  await pool.query(
+    `INSERT INTO presenz_scenarios (
+       slug, title, description, industry, difficulty, estimated_minutes,
+       color, situation_briefing, ai_character_name, ai_character_persona,
+       decision_tree, scoring_rubric, is_published
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, true)
+     ON CONFLICT (slug) DO NOTHING`,
+    [
+      slug,
+      persona.title,
+      persona.description,
+      persona.industry,
+      persona.difficulty,
+      persona.estimatedMinutes,
+      persona.color,
+      persona.situationBriefing,
+      persona.characterName,
+      persona.systemPrompt,
+      JSON.stringify({ maxTurns: persona.maxTurns, openingLine: persona.openingLine }),
+      JSON.stringify({ dimensions: ["composure", "communication", "decisionQuality"] }),
+    ]
+  );
+
+  const seeded = await pool.query(
+    `SELECT id FROM presenz_scenarios WHERE slug = $1 LIMIT 1`,
+    [slug]
+  );
+  return (seeded.rows[0]?.id as string | undefined) ?? null;
 }
 
 // =====================================================================
@@ -253,8 +361,27 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body: SessionRequest = await req.json();
-    const { action, scenarioId, userMessage, conversationHistory, sessionId, intakeContext, topicOrScenario } = body;
+    let body: SessionRequest;
+    try {
+      const parsed = await req.json();
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+      }
+      body = parsed as SessionRequest;
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
+
+    const {
+      action,
+      scenarioId,
+      userMessage,
+      conversationHistory,
+      sessionId,
+      intakeContext,
+      topicOrScenario,
+      turnScores,
+    } = body;
 
     // Build intake context prefix for AI injection
     const intakePrefix = intakeContext ? buildC3STContext(intakeContext) : "";
@@ -279,6 +406,7 @@ export async function POST(req: NextRequest) {
           [userId, scenarioId, JSON.stringify({
             characterName: persona.characterName,
             characterRole: persona.characterRole,
+            maxTurns: persona.maxTurns,
             scenarioId,
             startedAt: new Date().toISOString(),
           })]
@@ -309,11 +437,14 @@ export async function POST(req: NextRequest) {
 
       try {
         const sessionCheck = await pool.query(
-          `SELECT id FROM presenz_sessions WHERE id = $1 AND clerk_user_id = $2`,
+          `SELECT id, status FROM presenz_sessions WHERE id = $1 AND clerk_user_id = $2`,
           [sessionId, userId]
         );
         if (!sessionCheck.rows.length) {
           return NextResponse.json({ error: "Session not found or access denied" }, { status: 403 });
+        }
+        if (sessionCheck.rows[0].status !== "active") {
+          return NextResponse.json({ success: true });
         }
       } catch (err) {
         console.error("Session ownership validation error:", err);
@@ -321,14 +452,36 @@ export async function POST(req: NextRequest) {
       }
 
       try {
+        const resolvedScenarioId = topicOrScenario || scenarioId || null;
+        const autosavePersona = resolvedScenarioId
+          ? SCENARIO_PERSONAS[resolvedScenarioId]
+          : undefined;
+        const metadataPatch: Record<string, unknown> = {};
+        if (autosavePersona && resolvedScenarioId) {
+          metadataPatch.characterName = autosavePersona.characterName;
+          metadataPatch.characterRole = autosavePersona.characterRole;
+          metadataPatch.maxTurns = autosavePersona.maxTurns;
+          metadataPatch.scenarioId = resolvedScenarioId;
+        }
+        if (Array.isArray(turnScores)) {
+          metadataPatch.turnScores = turnScores;
+        }
+
+        const safeHistory = Array.isArray(conversationHistory) ? conversationHistory : [];
+
         await pool.query(
-          `UPDATE presenz_sessions SET conversation_history = $1, turn_count = $2, 
-           last_activity_at = now(), topic_or_scenario = $3 
-           WHERE id = $4 AND clerk_user_id = $5`,
+          `UPDATE presenz_sessions
+           SET conversation_history = $1,
+               turn_count = $2,
+               last_activity_at = now(),
+               topic_or_scenario = COALESCE($3, topic_or_scenario),
+               metadata = COALESCE(metadata, '{}'::jsonb) || $4::jsonb
+           WHERE id = $5 AND clerk_user_id = $6 AND status = 'active'`,
           [
-            JSON.stringify(conversationHistory || []),
-            conversationHistory ? Math.floor(conversationHistory.length / 2) : 0,
-            topicOrScenario || scenarioId || null,
+            JSON.stringify(safeHistory),
+            Math.floor(safeHistory.length / 2),
+            resolvedScenarioId,
+            JSON.stringify(metadataPatch),
             sessionId,
             userId,
           ]
@@ -373,7 +526,7 @@ export async function POST(req: NextRequest) {
     }
 
     // ------------------------------------------------------------------
-    // ACTION: ABANDON — mark session as abandoned
+    // ACTION: ABANDON — mark active session as abandoned (never overwrite completed)
     // ------------------------------------------------------------------
     if (action === "abandon") {
       if (!sessionId) {
@@ -395,7 +548,9 @@ export async function POST(req: NextRequest) {
 
       try {
         await pool.query(
-          `UPDATE presenz_sessions SET status = 'abandoned' WHERE id = $1 AND clerk_user_id = $2`,
+          `UPDATE presenz_sessions
+           SET status = 'abandoned', last_activity_at = now()
+           WHERE id = $1 AND clerk_user_id = $2 AND status = 'active'`,
           [sessionId, userId]
         );
         return NextResponse.json({ success: true });
@@ -416,24 +571,38 @@ export async function POST(req: NextRequest) {
       if (!persona) {
         return NextResponse.json({ error: "Unknown scenario" }, { status: 400 });
       }
-      if (!userMessage) {
-        return NextResponse.json({ error: "userMessage required" }, { status: 400 });
+      if (typeof userMessage !== "string" || userMessage.trim().length === 0) {
+        return NextResponse.json({ error: "Message cannot be empty" }, { status: 400 });
       }
-      if (!conversationHistory) {
-        return NextResponse.json({ error: "conversationHistory required" }, { status: 400 });
+      const trimmedMessage = userMessage.trim();
+      if (trimmedMessage.length > 4000) {
+        return NextResponse.json(
+          { error: "Message too long (max 4000 characters)" },
+          { status: 400 }
+        );
+      }
+      if (!Array.isArray(conversationHistory)) {
+        return NextResponse.json({ error: "conversationHistory must be an array" }, { status: 400 });
       }
 
-      // F08 — IDOR Fix: sessionId is MANDATORY; validate ownership before proceeding
+      // F08 — IDOR Fix: sessionId is MANDATORY; validate ownership and active status before proceeding
       if (!sessionId) {
         return NextResponse.json({ error: "sessionId is required" }, { status: 400 });
       }
+      let existingMetadata: Record<string, unknown> = {};
       try {
         const sessionCheck = await pool.query(
-          `SELECT id FROM presenz_sessions WHERE id = $1 AND clerk_user_id = $2`,
+          `SELECT id, status, metadata FROM presenz_sessions WHERE id = $1 AND clerk_user_id = $2`,
           [sessionId, userId]
         );
         if (!sessionCheck.rows.length) {
           return NextResponse.json({ error: "Session not found or access denied" }, { status: 403 });
+        }
+        if (sessionCheck.rows[0].status !== "active") {
+          return NextResponse.json({ error: "Session is no longer active" }, { status: 409 });
+        }
+        if (sessionCheck.rows[0].metadata && typeof sessionCheck.rows[0].metadata === "object") {
+          existingMetadata = sessionCheck.rows[0].metadata as Record<string, unknown>;
         }
       } catch (err) {
         console.error("Session ownership validation error:", err);
@@ -452,12 +621,14 @@ export async function POST(req: NextRequest) {
         role: turn.role,
         content: turn.content,
       }));
-      messages.push({ role: "user", content: userMessage });
+      messages.push({ role: "user", content: trimmedMessage });
 
-      // Build system prompt with optional intake context prefix
-      const baseSystemPrompt = intakePrefix
-        ? `${intakePrefix}${persona.systemPrompt}`
-        : persona.systemPrompt;
+      // Build system prompt with optional intake context prefix + plain dialogue formatting rule
+      const noMarkdownRule =
+        "\n\nDo not use markdown formatting such as asterisks or bolding in your dialogue.";
+      const baseSystemPrompt = `${
+        intakePrefix ? `${intakePrefix}${persona.systemPrompt}` : persona.systemPrompt
+      }${noMarkdownRule}`;
 
       // If this is the final turn, add a director note to wrap up
       const systemPrompt = isLastTurn
@@ -492,7 +663,7 @@ RECENT CONVERSATION:
 ${scoreContext}
 
 USER'S LATEST RESPONSE (the one to evaluate):
-"${userMessage}"`;
+"${trimmedMessage}"`;
 
       let turnScore = { composure: 7, communication: 7, decisionQuality: 7, feedback: "", composureNote: "", communicationNote: "", decisionNote: "" };
       try {
@@ -522,13 +693,21 @@ USER'S LATEST RESPONSE (the one to evaluate):
       }
 
       // If this is the last turn, generate final debrief
-      let finalScore = null;
-      let debrief = null;
+      let finalScore: number | null = null;
+      let debrief: {
+        overallScore?: number;
+        grade?: string;
+        headline?: string;
+        strengths?: string[];
+        improvements?: string[];
+        keyMoment?: string;
+        outcome?: string;
+      } | null = null;
 
       if (isLastTurn) {
-        const fullHistory = [
+        const fullHistory: ConversationTurn[] = [
           ...conversationHistory,
-          { role: "user", content: userMessage },
+          { role: "user", content: trimmedMessage },
           { role: "assistant", content: characterResponse },
         ];
 
@@ -566,7 +745,10 @@ USER'S LATEST RESPONSE (the one to evaluate):
             keyMoment?: string;
             outcome?: string;
           }>(debriefText);
-          finalScore = debrief?.overallScore ?? 70;
+          finalScore =
+            typeof debrief?.overallScore === "number" && Number.isFinite(debrief.overallScore)
+              ? debrief.overallScore
+              : 70;
         } catch {
           console.warn("Debrief parse failed");
           debrief = {
@@ -581,25 +763,137 @@ USER'S LATEST RESPONSE (the one to evaluate):
           finalScore = 70;
         }
 
-        // Update session record with final score
+        // Atomically persist completed session, scenario outcome, and readiness score sync
         if (sessionId) {
+          const priorScores = Array.isArray(existingMetadata.turnScores)
+            ? existingMetadata.turnScores
+            : [];
+          const completionMetadata = {
+            characterName: persona.characterName,
+            characterRole: persona.characterRole,
+            maxTurns: persona.maxTurns,
+            scenarioId,
+            debrief,
+            turnScores: [...priorScores, turnScore],
+          };
+
+          let updatedRowCount = 0;
           try {
             const updateResult = await pool.query(
-              `UPDATE presenz_sessions SET status = 'completed', overall_score = $1,
-               metadata = $2, completed_at = now() WHERE id = $3 AND clerk_user_id = $4`,
-              [finalScore, JSON.stringify({ characterName: persona.characterName, characterRole: persona.characterRole, scenarioId, debrief }), sessionId, userId]
+              `UPDATE presenz_sessions
+               SET status = 'completed',
+                   overall_score = $1,
+                   conversation_history = $2,
+                   turn_count = $3,
+                   last_activity_at = now(),
+                   completed_at = now(),
+                   topic_or_scenario = $4,
+                   ai_feedback = $5,
+                   metadata = COALESCE(metadata, '{}'::jsonb) || $6::jsonb
+               WHERE id = $7 AND clerk_user_id = $8`,
+              [
+                finalScore,
+                JSON.stringify(fullHistory),
+                turnNumber,
+                scenarioId,
+                JSON.stringify(debrief),
+                JSON.stringify(completionMetadata),
+                sessionId,
+                userId,
+              ]
             );
-            // Only insert outcome record if we owned and successfully updated the session
-            if (updateResult.rowCount && updateResult.rowCount > 0) {
-              await pool.query(
-                `INSERT INTO presenz_scenario_outcomes
-                 (session_id, scenario_id, decision_path, outcome_label, debrief_text)
-                 VALUES ($1, $2, $3, $4, $5)`,
-                [sessionId, scenarioId, JSON.stringify([]), debrief?.outcome ?? '', JSON.stringify(debrief)]
+            updatedRowCount = updateResult.rowCount ?? 0;
+          } catch (updateErr) {
+            console.error("[c3st/session] Failed to update completed session record:", updateErr);
+          }
+
+          if (updatedRowCount > 0) {
+            // Insert scenario outcome with resolved UUID from presenz_scenarios
+            try {
+              const scenarioUuid = await resolveOrSeedScenarioUuid(scenarioId, persona);
+              if (scenarioUuid) {
+                await pool.query(
+                  `INSERT INTO presenz_scenario_outcomes
+                   (session_id, scenario_id, decision_path, outcome_label, debrief_text)
+                   VALUES ($1, $2, $3, $4, $5)`,
+                  [
+                    sessionId,
+                    scenarioUuid,
+                    JSON.stringify([]),
+                    debrief?.outcome ?? "",
+                    JSON.stringify(debrief),
+                  ]
+                );
+              } else {
+                console.error(
+                  "[c3st/session] Could not resolve scenario UUID for slug:",
+                  scenarioId
+                );
+              }
+            } catch (outcomeErr) {
+              console.error("[c3st/session] Failed to insert scenario outcome:", outcomeErr);
+            }
+
+            // Recalculate live Learning (c3st) score and overall Readiness score (non-fatal)
+            try {
+              const avgResult = await pool.query(
+                `SELECT AVG(overall_score)::float AS avg_score
+                 FROM presenz_sessions
+                 WHERE clerk_user_id = $1
+                   AND module = 'c3st'
+                   AND status = 'completed'
+                   AND overall_score IS NOT NULL`,
+                [userId]
+              );
+
+              const rawAvg = avgResult.rows[0]?.avg_score;
+              const hasAvg = typeof rawAvg === "number" && Number.isFinite(rawAvg);
+
+              const profileResult = await pool.query(
+                `SELECT landit_score, orate_score, c3st_score
+                 FROM presenz_user_profiles
+                 WHERE clerk_user_id = $1
+                 LIMIT 1`,
+                [userId]
+              );
+
+              if (profileResult.rows.length > 0) {
+                const prof = profileResult.rows[0];
+                const prevC3st = parseFloat(prof.c3st_score ?? "0") || 0;
+                const newC3st = hasAvg
+                  ? Math.round(rawAvg * 100) / 100
+                  : Math.round(finalScore * 100) / 100;
+                const landitScore = parseFloat(prof.landit_score ?? "0") || 0;
+                const orateScore = parseFloat(prof.orate_score ?? "0") || 0;
+                const readinessScore =
+                  Math.round(
+                    (landitScore * 0.4 + orateScore * 0.35 + newC3st * 0.25) * 100
+                  ) / 100;
+                const delta = Math.round((newC3st - prevC3st) * 100) / 100;
+
+                await pool.query(
+                  `UPDATE presenz_user_profiles
+                   SET c3st_score = $1,
+                       readiness_score = $2,
+                       last_active_at = now(),
+                       updated_at = now()
+                   WHERE clerk_user_id = $3`,
+                  [newC3st.toFixed(2), readinessScore.toFixed(2), userId]
+                );
+
+                await pool.query(
+                  `INSERT INTO presenz_readiness_history
+                     (clerk_user_id, module, score, delta, trigger_session_id, recorded_at)
+                   VALUES ($1, 'c3st', $2, $3, $4, now())`,
+                  [userId, newC3st.toFixed(2), delta.toFixed(2), sessionId]
+                );
+              }
+            } catch (readinessErr) {
+              console.error(
+                "[c3st/session] Readiness recalculation error (non-fatal):",
+                readinessErr
               );
             }
-          } catch {
-            console.warn("Could not update session record");
           }
         }
       }

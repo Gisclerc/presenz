@@ -72,7 +72,7 @@ export default function C3STPage() {
         <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="max-w-3xl">
             <span className="inline-block text-xs font-black tracking-widest uppercase text-cleared bg-cleared/10 px-3 py-1 rounded mb-6">
-              PERFORM
+              LEARNING
             </span>
             <h1 className="text-5xl sm:text-6xl md:text-7xl font-black text-clean mb-6 leading-tight">
               Pressure exposes
