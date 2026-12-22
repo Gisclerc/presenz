@@ -5,6 +5,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "@/lib/auth-client";
 import { ArrowRight, CheckCircle, Building2, User } from "lucide-react";
 import Image from "next/image";
+import {
+  isModuleId,
+  persistClientFocusModule,
+  type ModuleId,
+} from "@/lib/module-focus";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -151,6 +156,7 @@ export default function OnboardingPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoaded, user?.id]);
   const [selectedGoal, setSelectedGoal] = useState<string | null>(null);
+  const [startingModule, setStartingModule] = useState<ModuleId | null>(null);
 
   // Enterprise invite flow state
   const [inviteToken, setInviteToken] = useState("");
@@ -199,13 +205,18 @@ export default function OnboardingPage() {
   // ─── Module toggle ────────────────────────────────────────────────────────
 
   const handleModuleToggle = (moduleId: string) => {
-    setAnswers((prev) => {
-      const current = prev.active_modules;
-      const updated = current.includes(moduleId)
-        ? current.filter((m) => m !== moduleId)
-        : [...current, moduleId];
-      return { ...prev, active_modules: updated.length > 0 ? updated : current };
-    });
+    const current = answers.active_modules;
+    const updated = current.includes(moduleId)
+      ? current.filter((m) => m !== moduleId)
+      : [...current, moduleId];
+    const nextModules = updated.length > 0 ? updated : current;
+    setAnswers((prev) => ({ ...prev, active_modules: nextModules }));
+    if (
+      nextModules.length <= 1 ||
+      (startingModule && !nextModules.includes(startingModule))
+    ) {
+      setStartingModule(null);
+    }
   };
 
   // ─── Can proceed ──────────────────────────────────────────────────────────
@@ -236,12 +247,15 @@ export default function OnboardingPage() {
   }) => {
     setSaving(true);
     const targetUrl = overrides?.redirectTo || "/dashboard";
+    const finalGoal =
+      overrides?.primary_goal || selectedGoal || answers.primary_goal;
+    const finalModules = overrides?.active_modules || answers.active_modules;
     try {
       const profileData = {
         full_name: answers.full_name,
         role: answers.role,
-        primary_goal: overrides?.primary_goal || selectedGoal || answers.primary_goal,
-        active_modules: overrides?.active_modules || answers.active_modules,
+        primary_goal: finalGoal,
+        active_modules: finalModules,
         account_type: "individual",
         onboarding_complete: true,
       };
@@ -253,6 +267,19 @@ export default function OnboardingPage() {
       });
 
       localStorage.setItem("presenz_onboarding", JSON.stringify(profileData));
+
+      if (user?.id) {
+        if (finalModules.length === 1 && isModuleId(finalModules[0])) {
+          persistClientFocusModule(user.id, finalModules[0]);
+        } else if (finalGoal === "academic_entrance") {
+          persistClientFocusModule(user.id, "landit");
+        } else if (startingModule && finalModules.includes(startingModule)) {
+          persistClientFocusModule(user.id, startingModule);
+        } else {
+          persistClientFocusModule(user.id, null);
+        }
+      }
+
       router.push(targetUrl);
     } catch (err) {
       console.error("Failed to save onboarding:", err);
@@ -290,6 +317,10 @@ export default function OnboardingPage() {
           active_modules: ["landit", "orate", "c3st"],
         }),
       });
+
+      if (user?.id) {
+        persistClientFocusModule(user.id, null);
+      }
 
       router.push("/dashboard");
     } catch (err) {
@@ -330,6 +361,7 @@ export default function OnboardingPage() {
         all_three: ["landit", "orate", "c3st"],
       };
       const mapped = goalToModules[selectedGoal || ""] || ["landit", "orate", "c3st"];
+      setStartingModule(null);
       setAnswers((prev) => ({
         ...prev,
         primary_goal: selectedGoal || "",
@@ -669,51 +701,160 @@ export default function OnboardingPage() {
 
         {/* Step 3: Modules */}
         {step.id === "modules" && step.modules && (
-          <div className="space-y-3 mb-10">
-            {step.modules.map((mod) => {
-              const isActive = answers.active_modules.includes(mod.id);
-              return (
-                <button
-                  key={mod.id}
-                  onClick={() => handleModuleToggle(mod.id)}
-                  className={`w-full p-5 rounded-xl border text-left transition-all duration-200 flex items-center gap-4 ${
-                    isActive
-                      ? "bg-chamber/80 border-edge/20"
-                      : "bg-chamber/20 border-edge/10 opacity-60"
-                  }`}
-                >
-                  <div
-                    className={`flex-shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${
-                      isActive ? "border-transparent" : "border-edge/30"
+          <div className="mb-10">
+            <div className="space-y-3">
+              {step.modules.map((mod) => {
+                const isActive = answers.active_modules.includes(mod.id);
+                const isSingleFocus =
+                  isActive && answers.active_modules.length === 1;
+                return (
+                  <button
+                    key={mod.id}
+                    type="button"
+                    onClick={() => handleModuleToggle(mod.id)}
+                    aria-pressed={isActive}
+                    data-onboarding-module={mod.id}
+                    data-onboarding-state={isActive ? "active" : "inactive"}
+                    className={`w-full min-h-[44px] p-5 rounded-xl border text-left transition-all duration-200 flex items-center gap-4 ${
+                      isActive
+                        ? "bg-chamber/85 border-edge/30"
+                        : "grayscale opacity-40 bg-chamber/20 border-white/5 hover:opacity-65"
                     }`}
-                    style={isActive ? { backgroundColor: mod.color } : {}}
                   >
-                    {isActive && (
-                      <CheckCircle size={14} className="text-white" />
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-0.5">
-                      <span className="text-clean font-bold text-sm">
-                        {mod.name}
-                      </span>
-                      <span
-                        className="text-xs font-semibold px-2 py-0.5 rounded-full"
-                        style={{
-                          color: mod.color,
-                          backgroundColor: `${mod.color}15`,
-                        }}
-                      >
-                        {mod.tagline}
-                      </span>
+                    <div
+                      className={`flex-shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${
+                        isActive ? "border-transparent" : "border-edge/30"
+                      }`}
+                      style={isActive ? { backgroundColor: mod.color } : {}}
+                    >
+                      {isActive && (
+                        <CheckCircle size={14} className="text-white" />
+                      )}
                     </div>
-                    <p className="text-edge/70 text-xs leading-relaxed">
-                      {mod.description}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`font-bold text-sm ${
+                              isActive ? "text-clean" : "text-edge/60"
+                            }`}
+                          >
+                            {mod.name}
+                          </span>
+                          <span
+                            className="text-xs font-semibold px-2 py-0.5 rounded-full"
+                            style={
+                              isActive
+                                ? {
+                                    color: mod.color,
+                                    backgroundColor: `${mod.color}15`,
+                                  }
+                                : {
+                                    color: "#C8C8C8",
+                                    backgroundColor: "rgba(255,255,255,0.05)",
+                                  }
+                            }
+                          >
+                            {mod.tagline}
+                          </span>
+                        </div>
+                        <span
+                          className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                            isActive
+                              ? ""
+                              : "bg-white/5 border-white/10 text-edge/50"
+                          }`}
+                          style={
+                            isActive
+                              ? {
+                                  color: mod.color,
+                                  backgroundColor: `${mod.color}1A`,
+                                  borderColor: `${mod.color}40`,
+                                }
+                              : undefined
+                          }
+                        >
+                          {isSingleFocus
+                            ? "Active Focus"
+                            : isActive
+                            ? "Active"
+                            : "Inactive"}
+                        </span>
+                      </div>
+                      <p className="text-edge/70 text-xs leading-relaxed">
+                        {mod.description}
+                      </p>
+                      {!isActive && (
+                        <p className="text-edge/45 text-[11px] mt-1">
+                          Grayed out until switched
+                        </p>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {answers.active_modules.length > 1 && (
+              <div className="mt-5 p-4 rounded-xl bg-chamber/50 border border-edge/15">
+                <p className="text-clean font-bold text-xs mb-1">
+                  Which module do you want to start with first?
+                </p>
+                <p className="text-edge/70 text-xs mb-3">
+                  The other two will gray out while you focus on your first module.
+                </p>
+                <div
+                  className="flex flex-wrap gap-2"
+                  role="group"
+                  aria-label="Choose starting module"
+                >
+                  {step.modules
+                    .filter((m) => answers.active_modules.includes(m.id))
+                    .map((mod) => {
+                      const modId = mod.id as ModuleId;
+                      const isPicked = startingModule === modId;
+                      return (
+                        <button
+                          key={mod.id}
+                          type="button"
+                          onClick={() => setStartingModule(modId)}
+                          aria-pressed={isPicked}
+                          data-starting-pill={mod.id}
+                          className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border transition-all ${
+                            isPicked
+                              ? "shadow-sm"
+                              : "bg-chamber/40 border-white/10 text-edge/70 hover:text-clean hover:border-white/25"
+                          }`}
+                          style={
+                            isPicked
+                              ? {
+                                  color: mod.color,
+                                  backgroundColor: `${mod.color}1A`,
+                                  borderColor: `${mod.color}66`,
+                                }
+                              : undefined
+                          }
+                        >
+                          {mod.name}
+                        </button>
+                      );
+                    })}
+                  <button
+                    type="button"
+                    onClick={() => setStartingModule(null)}
+                    aria-pressed={startingModule === null}
+                    data-starting-pill="later"
+                    className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border transition-all ${
+                      startingModule === null
+                        ? "bg-signal/15 border-signal/50 text-clean"
+                        : "bg-chamber/40 border-white/10 text-edge/70 hover:text-clean hover:border-white/25"
+                    }`}
+                  >
+                    I&apos;ll choose on the dashboard
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
 

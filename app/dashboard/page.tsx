@@ -6,19 +6,27 @@ import type { Metadata } from "next";
 import { auth } from "@/lib/auth";
 import { db, pool, presenzUserProfiles } from "@/lib/db";
 import { eq } from "drizzle-orm";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { ArrowRight, Lock } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import {
   IconSessionsCompleted,
   IconScoreTrend,
   IconActiveStreak,
-  IconLandIt,
-  IconOrate,
-  IconC3ST,
 } from "@/components/icons/PresenzIcons";
 import { RecentSessions } from "@/components/dashboard/RecentSessions";
+import {
+  ModuleFocusGrid,
+  ReadinessModuleBreakdown,
+  type DashboardModuleCardConfig,
+} from "@/components/dashboard/ModuleFocusGrid";
+import {
+  MODULE_FOCUS_COOKIE,
+  parseFocusCookie,
+  resolveModuleFocusState,
+  type ModuleId,
+} from "@/lib/module-focus";
 
 export const dynamic = "force-dynamic";
 
@@ -104,7 +112,7 @@ async function getOrCreateUserProfile(
 // Dashboard Config
 // ─────────────────────────────────────────────────────────────────────────────
 
-const modules = [
+const modules: DashboardModuleCardConfig[] = [
   {
     id: "landit",
     name: "Recruitment",
@@ -112,8 +120,6 @@ const modules = [
     description: "Resume analysis, AI cover letters, mock interviews, salary negotiation.",
     color: "#1A6EFF",
     href: "/dashboard/landit",
-    available: true,
-    ModuleIcon: IconLandIt,
     iconSrc: "/images/icons/icon-interview-prep.jpg",
     ctas: [
       { label: "Resume Analysis", href: "/dashboard/landit/resume" },
@@ -130,8 +136,6 @@ const modules = [
     description: "Filler word detection, pacing analysis, presence coaching, speaking drills.",
     color: "#C8C8C8",
     href: "/dashboard/orate",
-    available: true,
-    ModuleIcon: IconOrate,
     iconSrc: "/images/icons/icon-public-speaking.jpg",
     ctas: [
       { label: "Practice Session", href: "/dashboard/orate/session" },
@@ -146,9 +150,6 @@ const modules = [
     description: "High-pressure scenario simulations, decision audits, composure scoring.",
     color: "#22C55E",
     href: "/dashboard/learning",
-    available: true,
-    proGate: false,
-    ModuleIcon: IconC3ST,
     iconSrc: "/images/icons/icon-scenario-training.jpg",
     ctas: [{ label: "Start Simulation", href: "/dashboard/learning" }],
     stat: "5 scenarios",
@@ -260,17 +261,31 @@ export default async function DashboardPage() {
   const name = user.name || null;
   const image = (user as { image?: string }).image || null;
 
-  const [profile, quickStatsData] = await Promise.all([
+  const [profile, quickStatsData, cookieStore] = await Promise.all([
     getOrCreateUserProfile(user.id, email, name, image),
     getDashboardQuickStats(user.id),
+    cookies(),
   ]);
+
+  const cookieFocus = parseFocusCookie(
+    cookieStore.get(MODULE_FOCUS_COOKIE)?.value,
+    user.id
+  );
+  const focusState = resolveModuleFocusState({
+    activeModules: profile?.activeModules,
+    primaryGoal: profile?.primaryGoal,
+    cookieFocus,
+  });
 
   if (profile === null) {
     return (
       <DashboardContent
+        userId={user.id}
         firstName={firstName}
         profile={null}
         quickStatsData={quickStatsData}
+        initialIsAllThree={focusState.isAllThree}
+        initialFocusedModule={focusState.focusedModule}
       />
     );
   }
@@ -285,9 +300,12 @@ export default async function DashboardPage() {
 
   return (
     <DashboardContent
+      userId={user.id}
       firstName={firstName}
       profile={profile}
       quickStatsData={quickStatsData}
+      initialIsAllThree={focusState.isAllThree}
+      initialFocusedModule={focusState.focusedModule}
     />
   );
 }
@@ -297,13 +315,19 @@ export default async function DashboardPage() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 function DashboardContent({
+  userId,
   firstName,
   profile,
   quickStatsData,
+  initialIsAllThree,
+  initialFocusedModule,
 }: {
+  userId: string;
   firstName: string;
   profile: UserProfile | null;
   quickStatsData: DashboardQuickStatsData;
+  initialIsAllThree: boolean;
+  initialFocusedModule: ModuleId | null;
 }) {
   const readinessScore = parseFloat(profile?.readinessScore ?? "0");
   const quickStats = [
@@ -355,13 +379,13 @@ function DashboardContent({
           <div className="flex flex-wrap gap-2.5 flex-shrink-0">
             <Link
               href="/dashboard/learning/session/college-interview"
-              className="inline-flex items-center gap-2 bg-cleared hover:bg-cleared/90 text-obsidian font-bold px-4 py-2.5 rounded-full text-xs transition-all"
+              className="inline-flex items-center gap-2 min-h-[44px] bg-cleared hover:bg-cleared/90 text-obsidian font-bold px-4 py-2.5 rounded-full text-xs transition-all"
             >
               Admissions Simulation <ArrowRight size={13} />
             </Link>
             <Link
               href="/dashboard/landit/interview?preset=academic"
-              className="inline-flex items-center gap-2 border border-cleared/40 text-clean hover:bg-cleared/10 font-semibold px-4 py-2.5 rounded-full text-xs transition-all"
+              className="inline-flex items-center gap-2 min-h-[44px] border border-cleared/40 text-clean hover:bg-cleared/10 font-semibold px-4 py-2.5 rounded-full text-xs transition-all"
             >
               Academic Mock Interview <ArrowRight size={13} />
             </Link>
@@ -399,26 +423,13 @@ function DashboardContent({
                 : "High performance. You're building real readiness."}
             </p>
           </div>
-          <div className="flex gap-6">
-            <div className="text-center">
-              <div className="text-signal text-2xl font-black">
-                {Math.round(parseFloat(profile?.landitScore ?? "0"))}
-              </div>
-              <div className="text-edge/60 text-xs mt-1">Recruitment (40%)</div>
-            </div>
-            <div className="text-center">
-              <div className="text-edge text-2xl font-black">
-                {Math.round(parseFloat(profile?.orateScore ?? "0"))}
-              </div>
-              <div className="text-edge/60 text-xs mt-1">Development (35%)</div>
-            </div>
-            <div className="text-center">
-              <div className="text-cleared text-2xl font-black">
-                {Math.round(parseFloat(profile?.c3stScore ?? "0"))}
-              </div>
-              <div className="text-edge/60 text-xs mt-1">Learning (25%)</div>
-            </div>
-          </div>
+          <ReadinessModuleBreakdown
+            userId={userId}
+            initialFocusedModule={initialFocusedModule}
+            landitScore={Math.round(parseFloat(profile?.landitScore ?? "0"))}
+            orateScore={Math.round(parseFloat(profile?.orateScore ?? "0"))}
+            c3stScore={Math.round(parseFloat(profile?.c3stScore ?? "0"))}
+          />
         </div>
       </div>
 
@@ -446,75 +457,13 @@ function DashboardContent({
         })}
       </div>
 
-      {/* Module Cards */}
-      <h2 className="text-clean font-black text-lg mb-4 uppercase tracking-wider">
-        Your Modules
-      </h2>
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
-        {modules.map((mod) => (
-          <div
-            key={mod.id}
-            className="relative p-6 rounded-2xl bg-chamber/60 border flex flex-col transition-all duration-300 hover:border-opacity-40"
-            style={{ borderColor: `${mod.color}20` }}
-          >
-            {mod.proGate && (
-              <div className="absolute top-4 right-4">
-                <span className="inline-flex items-center gap-1 bg-edge/10 text-edge/60 text-xs px-2 py-1 rounded-full">
-                  <Lock size={10} />
-                  Pro
-                </span>
-              </div>
-            )}
-            <div
-              className="w-12 h-12 rounded-xl flex items-center justify-center mb-4 overflow-hidden"
-              style={{ backgroundColor: `${mod.color}12` }}
-            >
-              {mod.iconSrc ? (
-                <img
-                  src={mod.iconSrc}
-                  alt={mod.name}
-                  width={48}
-                  height={48}
-                  className="w-full h-full object-cover rounded-xl"
-                />
-              ) : (
-                <mod.ModuleIcon size={22} color={mod.color} />
-              )}
-            </div>
-            <span
-              className="text-xs font-black tracking-widest uppercase block mb-3"
-              style={{ color: mod.color }}
-            >
-              {mod.tagline}
-            </span>
-            <h3 className="text-xl font-black text-clean mb-2">{mod.name}</h3>
-            <p className="text-edge text-sm mb-5 leading-relaxed flex-1">
-              {mod.description}
-            </p>
-            <div className="space-y-2 mb-5">
-              {mod.ctas.map((cta) => (
-                <Link
-                  key={cta.href}
-                  href={cta.href}
-                  className="flex items-center justify-between w-full px-3 py-2 rounded-lg text-xs font-semibold transition-all hover:bg-obsidian/50"
-                  style={{ color: mod.color, backgroundColor: `${mod.color}08` }}
-                >
-                  {cta.label}
-                  <ArrowRight size={12} />
-                </Link>
-              ))}
-            </div>
-            <Link
-              href={mod.href}
-              className="inline-flex items-center gap-2 text-sm font-bold transition-all"
-              style={{ color: mod.color }}
-            >
-              Open {mod.name}
-              <ArrowRight size={14} />
-            </Link>
-          </div>
-        ))}
-      </div>
+      {/* Module Cards with Single-Module Focus & Gray-Out UX */}
+      <ModuleFocusGrid
+        userId={userId}
+        initialIsAllThree={initialIsAllThree}
+        initialFocusedModule={initialFocusedModule}
+        modules={modules}
+      />
 
       {/* Recent Sessions */}
       <RecentSessions />

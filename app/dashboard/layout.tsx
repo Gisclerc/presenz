@@ -4,11 +4,19 @@
  */
 export const dynamic = "force-dynamic";
 import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { db, presenzUserProfiles } from "@/lib/db";
+import { eq } from "drizzle-orm";
+import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import Image from "next/image";
 import { UserMenu } from "@/components/auth/UserMenu";
 import { DashboardNav } from "@/components/dashboard/DashboardNav";
+import {
+  MODULE_FOCUS_COOKIE,
+  parseFocusCookie,
+  resolveModuleFocusState,
+  type ModuleId,
+} from "@/lib/module-focus";
 
 export default async function DashboardLayout({
   children,
@@ -20,6 +28,41 @@ export default async function DashboardLayout({
     headers: await headers(),
   });
   const userId = session?.user?.id || null;
+
+  let initialFocusedModule: ModuleId | null = null;
+  let initialIsAllThree = false;
+
+  if (userId) {
+    try {
+      const [rows, cookieStore] = await Promise.all([
+        db
+          .select({
+            activeModules: presenzUserProfiles.activeModules,
+            primaryGoal: presenzUserProfiles.primaryGoal,
+          })
+          .from(presenzUserProfiles)
+          .where(eq(presenzUserProfiles.clerkUserId, userId))
+          .limit(1),
+        cookies(),
+      ]);
+
+      const profileRow = rows[0];
+      const cookieFocus = parseFocusCookie(
+        cookieStore.get(MODULE_FOCUS_COOKIE)?.value,
+        userId
+      );
+      const focusState = resolveModuleFocusState({
+        activeModules: profileRow?.activeModules,
+        primaryGoal: profileRow?.primaryGoal,
+        cookieFocus,
+      });
+
+      initialFocusedModule = focusState.focusedModule;
+      initialIsAllThree = focusState.isAllThree;
+    } catch (err) {
+      console.error("[dashboard-layout] Focus state fetch error:", err);
+    }
+  }
 
   return (
     <div className="min-h-screen bg-obsidian flex flex-col relative overflow-x-hidden">
@@ -52,7 +95,11 @@ export default async function DashboardLayout({
 
       {/* Sub-module nav */}
       <div className="fixed top-16 left-0 right-0 z-30 bg-obsidian/80 backdrop-blur-sm border-b border-edge/5">
-        <DashboardNav />
+        <DashboardNav
+          userId={userId}
+          initialFocusedModule={initialFocusedModule}
+          initialIsAllThree={initialIsAllThree}
+        />
       </div>
 
       {/* Main content */}
