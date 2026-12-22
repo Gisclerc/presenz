@@ -1,14 +1,13 @@
 /**
  * Presenz — Readiness Score API Route
- * Migration 2026-08-09: Replaced Clerk auth() + Supabase with Better-Auth + Drizzle
+ * Direct client score writes are prohibited; scores are computed server-side
+ * from completed coaching sessions.
  */
 import { auth } from "@/lib/auth";
-import { db, presenzUserProfiles } from "@/lib/db";
-import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 
-export async function POST(req: NextRequest) {
+export async function POST() {
   try {
     const session = await auth.api.getSession({ headers: await headers() });
     const userId = session?.user?.id;
@@ -16,29 +15,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await req.json();
-    const { score } = body;
-
-    if (typeof score !== "number" || score < 0 || score > 100) {
-      return NextResponse.json(
-        { error: "Invalid score. Must be 0-100" },
-        { status: 400 }
-      );
-    }
-
-    const [data] = await db
-      .insert(presenzUserProfiles)
-      .values({ clerkUserId: userId, readinessScore: score.toString() })
-      .onConflictDoUpdate({
-        target: presenzUserProfiles.clerkUserId,
-        set: { readinessScore: score.toString() },
-      })
-      .returning({ readinessScore: presenzUserProfiles.readinessScore });
-
-    return NextResponse.json({
-      success: true,
-      readiness_score: data?.readinessScore ?? score,
-    });
+    return NextResponse.json(
+      {
+        error:
+          "Readiness scores are computed automatically from completed sessions and cannot be set manually.",
+      },
+      { status: 403 }
+    );
   } catch (err) {
     console.error("Readiness POST error:", err);
     return NextResponse.json({ error: "Server error" }, { status: 500 });

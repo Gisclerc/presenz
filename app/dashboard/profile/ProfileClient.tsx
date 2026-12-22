@@ -7,9 +7,11 @@
  * WFO, JDV Labs — August 8, 2026
  */
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { authClient } from "@/lib/auth-client";
 import { ResetProfileDataCard } from "@/components/settings/ResetProfileDataCard";
 import {
   User,
@@ -24,27 +26,16 @@ import {
   Calendar,
   Flame,
   TrendingUp,
-  Clock,
+  Save,
 } from "lucide-react";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
 // ─────────────────────────────────────────────────────────────────────────────
 
-// Migration 2026-08-09: Renamed from ClerkData to AuthData
-interface AuthData {
-  userId: string;
-  // Better-Auth: name is a single field. firstName/lastName derived for compat.
-  firstName?: string;
-  lastName?: string;
-  name?: string;  // Better-Auth field
-  email: string;
-  imageUrl: string;
-  createdAt: number | null;
-}
-
 interface ExtendedProfile {
   // Personal
+  full_name?: string | null;
   first_name?: string | null;
   last_name?: string | null;
   display_name?: string | null;
@@ -107,7 +98,7 @@ const YEARS_EXP_OPTIONS = [
 const COACHING_GOAL_OPTIONS = [
   { value: "land_a_job", label: "Land a Job" },
   { value: "get_promoted", label: "Get Promoted" },
-  { value: "improve_public_speaking", label: "Improve Development" },
+  { value: "improve_public_speaking", label: "Improve Public Speaking" },
   { value: "build_confidence", label: "Build Confidence" },
   { value: "prepare_for_interviews", label: "Prepare for Interviews" },
   { value: "other", label: "Other" },
@@ -149,6 +140,46 @@ function formatMemberSince(dateStr: string | null): string {
   if (!dateStr) return "—";
   const d = new Date(dateStr);
   return d.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+}
+
+function hydrateFormFromProfile(
+  p: ExtendedProfile,
+  fallbackFirst: string,
+  fallbackLast: string
+): FormState {
+  const fullNameParts =
+    typeof p.full_name === "string" && p.full_name.trim()
+      ? p.full_name.trim().split(/\s+/)
+      : [];
+
+  const firstName =
+    p.first_name !== undefined && p.first_name !== null
+      ? p.first_name
+      : fullNameParts[0] || fallbackFirst;
+
+  const lastName =
+    p.last_name !== undefined && p.last_name !== null
+      ? p.last_name
+      : fullNameParts.length > 0
+      ? fullNameParts.slice(1).join(" ")
+      : fallbackLast;
+
+  return {
+    first_name: firstName,
+    last_name: lastName,
+    display_name: p.display_name ?? "",
+    job_title: p.job_title ?? "",
+    industry: p.industry ?? "",
+    years_experience: p.years_experience ?? "",
+    location: p.location ?? "",
+    coaching_goal: p.coaching_goal ?? "",
+    target_role: p.target_role ?? "",
+    coaching_timeline: p.coaching_timeline ?? "",
+    biggest_challenge: p.biggest_challenge ?? "",
+    preferred_modules: Array.isArray(p.preferred_modules) ? p.preferred_modules : [],
+    preferred_duration: p.preferred_duration ?? "",
+    preferred_time: p.preferred_time ?? "",
+  };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -205,7 +236,7 @@ function InputField({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         disabled={disabled}
-        className="w-full bg-obsidian/60 border border-edge/15 rounded-lg px-3 py-2.5 text-clean text-sm placeholder:text-edge/30 focus:outline-none focus:border-signal/50 focus:ring-1 focus:ring-signal/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+        className="w-full min-h-[44px] bg-obsidian/60 border border-edge/15 rounded-lg px-3 py-2.5 text-clean text-sm placeholder:text-edge/30 focus:outline-none focus:border-signal/50 focus:ring-1 focus:ring-signal/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
       />
     </div>
   );
@@ -235,7 +266,7 @@ function SelectField({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         disabled={disabled}
-        className="w-full bg-obsidian/60 border border-edge/15 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-signal/50 focus:ring-1 focus:ring-signal/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed appearance-none cursor-pointer"
+        className="w-full min-h-[44px] bg-obsidian/60 border border-edge/15 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-signal/50 focus:ring-1 focus:ring-signal/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed appearance-none cursor-pointer"
         style={{ color: value ? "#F5F5F0" : "#C8C8C840" }}
       >
         {placeholder && (
@@ -297,22 +328,26 @@ function TextareaField({
 // Main Client Component
 // ─────────────────────────────────────────────────────────────────────────────
 
-export default function ProfileClient({ authData }: { authData?: { userId: string; name: string; email: string; imageUrl: string; createdAt: number | null } }) {
-  if (!authData) return null;
-  
-  const nameParts = authData.name.split(" ");
-  const authDataFormatted: AuthData = {
-    userId: authData.userId,
-    firstName: nameParts[0] || "",
-    lastName: nameParts.slice(1).join(" ") || "",
-    name: authData.name,
-    email: authData.email,
-    imageUrl: authData.imageUrl,
-    createdAt: authData.createdAt,
+export default function ProfileClient({
+  authData,
+}: {
+  authData?: {
+    userId: string;
+    name: string;
+    email: string;
+    imageUrl: string;
+    createdAt: number | null;
   };
+}) {
+  const router = useRouter();
+  const safeName = authData?.name ?? "";
+  const nameParts = safeName.trim() ? safeName.trim().split(/\s+/) : [];
+  const defaultFirstName = nameParts[0] || "";
+  const defaultLastName = nameParts.slice(1).join(" ") || "";
+
   const [form, setForm] = useState<FormState>({
-    first_name: authDataFormatted.firstName ?? "",
-    last_name: authDataFormatted.lastName ?? "",
+    first_name: defaultFirstName,
+    last_name: defaultLastName,
     display_name: "",
     job_title: "",
     industry: "",
@@ -334,19 +369,24 @@ export default function ProfileClient({ authData }: { authData?: { userId: strin
     memberSince: null,
   });
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(authData));
   const [saving, setSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState<"idle" | "success" | "error">("idle");
   const [errorMsg, setErrorMsg] = useState("");
+  const statusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ── Load existing profile ──────────────────────────────────────────────────
 
   const loadProfile = useCallback(async () => {
+    if (!authData) {
+      setLoading(false);
+      return;
+    }
+
     try {
       const res = await fetch("/api/user/profile-extended");
       if (!res.ok) {
         if (res.status === 503) {
-          // DB not configured — still show form with auth defaults
           setLoading(false);
           return;
         }
@@ -362,23 +402,7 @@ export default function ProfileClient({ authData }: { authData?: { userId: strin
         memberSince: null,
       };
 
-      // Populate form from saved profile (fallback to auth data for names)
-      setForm({
-        first_name: p.first_name ?? authDataFormatted.firstName ?? "",
-        last_name: p.last_name ?? authDataFormatted.lastName ?? "",
-        display_name: p.display_name ?? "",
-        job_title: p.job_title ?? "",
-        industry: p.industry ?? "",
-        years_experience: p.years_experience ?? "",
-        location: p.location ?? "",
-        coaching_goal: p.coaching_goal ?? "",
-        target_role: p.target_role ?? "",
-        coaching_timeline: p.coaching_timeline ?? "",
-        biggest_challenge: p.biggest_challenge ?? "",
-        preferred_modules: p.preferred_modules ?? [],
-        preferred_duration: p.preferred_duration ?? "",
-        preferred_time: p.preferred_time ?? "",
-      });
+      setForm(hydrateFormFromProfile(p, defaultFirstName, defaultLastName));
 
       setProgress({
         totalSessions: prog.totalSessions ?? 0,
@@ -388,15 +412,22 @@ export default function ProfileClient({ authData }: { authData?: { userId: strin
       });
     } catch (err) {
       console.error("[ProfileClient] load error:", err);
-      // Non-fatal — form still usable
     } finally {
       setLoading(false);
     }
-  }, [authDataFormatted.firstName, authDataFormatted.lastName]);
+  }, [authData, defaultFirstName, defaultLastName]);
 
   useEffect(() => {
     loadProfile();
   }, [loadProfile]);
+
+  useEffect(() => {
+    return () => {
+      if (statusTimerRef.current) clearTimeout(statusTimerRef.current);
+    };
+  }, []);
+
+  if (!authData) return null;
 
   // ── Save profile ───────────────────────────────────────────────────────────
 
@@ -412,13 +443,28 @@ export default function ProfileClient({ authData }: { authData?: { userId: strin
         body: JSON.stringify(form),
       });
 
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const data = await res.json();
         throw new Error(data.error ?? `HTTP ${res.status}`);
       }
 
+      if (data.profile && typeof data.profile === "object") {
+        setForm(
+          hydrateFormFromProfile(
+            data.profile as ExtendedProfile,
+            defaultFirstName,
+            defaultLastName
+          )
+        );
+      }
+
       setSaveStatus("success");
-      setTimeout(() => setSaveStatus("idle"), 3000);
+      if (statusTimerRef.current) clearTimeout(statusTimerRef.current);
+      statusTimerRef.current = setTimeout(() => setSaveStatus("idle"), 3500);
+
+      // Refresh Better-Auth session & server components without blocking button state
+      void authClient.getSession().catch(() => {});
+      router.refresh();
     } catch (err) {
       setSaveStatus("error");
       setErrorMsg(err instanceof Error ? err.message : "Failed to save profile");
@@ -441,6 +487,11 @@ export default function ProfileClient({ authData }: { authData?: { userId: strin
   const setField = (key: keyof FormState) => (val: string) =>
     setForm((f) => ({ ...f, [key]: val }));
 
+  const liveFullName =
+    [form.first_name, form.last_name].filter(Boolean).join(" ").trim() ||
+    [defaultFirstName, defaultLastName].filter(Boolean).join(" ").trim() ||
+    "Your Name";
+
   // ─────────────────────────────────────────────────────────────────────────────
   // Render
   // ─────────────────────────────────────────────────────────────────────────────
@@ -459,7 +510,7 @@ export default function ProfileClient({ authData }: { authData?: { userId: strin
         {/* Account Settings link */}
         <Link
           href="/dashboard/settings"
-          className="flex-shrink-0 inline-flex items-center gap-2 text-xs font-semibold text-edge hover:text-clean border border-edge/20 hover:border-edge/40 px-4 py-2 rounded-full transition-all"
+          className="flex-shrink-0 inline-flex items-center justify-center gap-2 min-h-[44px] text-xs font-semibold text-edge hover:text-clean border border-edge/20 hover:border-edge/40 px-4 py-2 rounded-full transition-all self-start"
         >
           <Settings2 size={13} />
           Account Settings
@@ -475,8 +526,12 @@ export default function ProfileClient({ authData }: { authData?: { userId: strin
         <div className="space-y-8">
           {/* ── Progress Summary (Read-Only) ─────────────────────────────────── */}
           <div className="p-6 rounded-2xl bg-chamber/60 border border-signal/15 relative overflow-hidden">
-            <div className="absolute inset-0 pointer-events-none"
-              style={{ background: "radial-gradient(ellipse at 50% 0%, rgba(26,110,255,0.08) 0%, transparent 70%)" }}
+            <div
+              className="absolute inset-0 pointer-events-none"
+              style={{
+                background:
+                  "radial-gradient(ellipse at 50% 0%, rgba(26,110,255,0.08) 0%, transparent 70%)",
+              }}
             />
             <SectionHeader icon={BarChart3} title="Progress Summary" color="#1A6EFF" />
 
@@ -485,7 +540,9 @@ export default function ProfileClient({ authData }: { authData?: { userId: strin
               <div className="p-4 rounded-xl bg-obsidian/50 border border-edge/10">
                 <div className="flex items-center gap-2 mb-2">
                   <BarChart3 size={14} className="text-signal" />
-                  <span className="text-edge/60 text-xs font-semibold uppercase tracking-wider">Sessions</span>
+                  <span className="text-edge/60 text-xs font-semibold uppercase tracking-wider">
+                    Sessions
+                  </span>
                 </div>
                 <div className="text-2xl font-black text-clean">{progress.totalSessions}</div>
                 <div className="text-edge/40 text-xs mt-0.5">completed</div>
@@ -495,7 +552,9 @@ export default function ProfileClient({ authData }: { authData?: { userId: strin
               <div className="p-4 rounded-xl bg-obsidian/50 border border-edge/10">
                 <div className="flex items-center gap-2 mb-2">
                   <TrendingUp size={14} className="text-cleared" />
-                  <span className="text-edge/60 text-xs font-semibold uppercase tracking-wider">Avg Score</span>
+                  <span className="text-edge/60 text-xs font-semibold uppercase tracking-wider">
+                    Avg Score
+                  </span>
                 </div>
                 <div className="text-2xl font-black text-clean">
                   {progress.avgScore !== null ? `${progress.avgScore}` : "—"}
@@ -507,17 +566,23 @@ export default function ProfileClient({ authData }: { authData?: { userId: strin
               <div className="p-4 rounded-xl bg-obsidian/50 border border-edge/10">
                 <div className="flex items-center gap-2 mb-2">
                   <Flame size={14} className="text-alert" />
-                  <span className="text-edge/60 text-xs font-semibold uppercase tracking-wider">Streak</span>
+                  <span className="text-edge/60 text-xs font-semibold uppercase tracking-wider">
+                    Streak
+                  </span>
                 </div>
                 <div className="text-2xl font-black text-clean">{progress.currentStreak}</div>
-                <div className="text-edge/40 text-xs mt-0.5">day{progress.currentStreak !== 1 ? "s" : ""}</div>
+                <div className="text-edge/40 text-xs mt-0.5">
+                  day{progress.currentStreak !== 1 ? "s" : ""}
+                </div>
               </div>
 
               {/* Member Since */}
               <div className="p-4 rounded-xl bg-obsidian/50 border border-edge/10">
                 <div className="flex items-center gap-2 mb-2">
                   <Calendar size={14} className="text-edge/60" />
-                  <span className="text-edge/60 text-xs font-semibold uppercase tracking-wider">Member</span>
+                  <span className="text-edge/60 text-xs font-semibold uppercase tracking-wider">
+                    Member
+                  </span>
                 </div>
                 <div className="text-sm font-bold text-clean leading-tight mt-1">
                   {formatMemberSince(progress.memberSince)}
@@ -530,11 +595,11 @@ export default function ProfileClient({ authData }: { authData?: { userId: strin
           <div className="p-6 rounded-2xl bg-chamber/60 border border-edge/10">
             <SectionHeader icon={User} title="Personal Info" color="#1A6EFF" />
 
-            {/* Avatar + Email (Clerk-managed, read-only display) */}
+            {/* Avatar + Email summary */}
             <div className="flex items-center gap-4 mb-6 p-4 rounded-xl bg-obsidian/40 border border-edge/10">
-              {authDataFormatted.imageUrl ? (
+              {authData.imageUrl ? (
                 <Image
-                  src={authDataFormatted.imageUrl}
+                  src={authData.imageUrl}
                   alt="Profile photo"
                   width={56}
                   height={56}
@@ -545,13 +610,11 @@ export default function ProfileClient({ authData }: { authData?: { userId: strin
                   <User size={22} className="text-signal" />
                 </div>
               )}
-              <div>
-                <p className="text-clean font-bold text-sm">
-                  {[authDataFormatted.firstName, authDataFormatted.lastName].filter(Boolean).join(" ") || "Your Name"}
-                </p>
-                <p className="text-edge/60 text-xs mt-0.5">{authDataFormatted.email}</p>
+              <div className="min-w-0">
+                <p className="text-clean font-bold text-sm truncate">{liveFullName}</p>
+                <p className="text-edge/60 text-xs mt-0.5 break-all">{authData.email}</p>
                 <p className="text-edge/40 text-xs mt-1">
-                  Photo &amp; email managed via{" "}
+                  Account name, password &amp; security managed via{" "}
                   <Link
                     href="/dashboard/settings"
                     className="text-signal/70 hover:text-signal underline transition-colors"
@@ -674,7 +737,7 @@ export default function ProfileClient({ authData }: { authData?: { userId: strin
                         key={mod.value}
                         type="button"
                         onClick={() => toggleModule(mod.value)}
-                        className="flex items-center gap-2.5 px-4 py-2.5 rounded-xl border text-sm font-semibold transition-all text-left"
+                        className="flex items-center gap-2.5 min-h-[44px] px-4 py-2.5 rounded-xl border text-sm font-semibold transition-all text-left"
                         style={{
                           borderColor: checked ? `${color}60` : "#C8C8C815",
                           backgroundColor: checked ? `${color}12` : "transparent",
@@ -720,13 +783,16 @@ export default function ProfileClient({ authData }: { authData?: { userId: strin
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pt-2">
             <div className="flex items-center gap-3 min-h-[24px]">
               {saveStatus === "success" && (
-                <div className="flex items-center gap-2 text-cleared text-sm font-semibold">
+                <div
+                  role="status"
+                  className="flex items-center gap-2 text-cleared text-sm font-semibold"
+                >
                   <CheckCircle size={15} />
                   Profile saved!
                 </div>
               )}
               {saveStatus === "error" && (
-                <div className="flex items-center gap-2 text-flag text-sm">
+                <div role="alert" className="flex items-center gap-2 text-flag text-sm">
                   <AlertCircle size={15} />
                   {errorMsg || "Save failed. Try again."}
                 </div>
@@ -737,7 +803,7 @@ export default function ProfileClient({ authData }: { authData?: { userId: strin
               type="button"
               onClick={handleSave}
               disabled={saving}
-              className="flex-shrink-0 inline-flex items-center gap-2.5 bg-signal hover:bg-depth disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold px-7 py-3 rounded-full transition-all text-sm"
+              className="flex-shrink-0 inline-flex items-center justify-center gap-2.5 min-h-[44px] bg-signal hover:bg-depth disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold px-7 py-3 rounded-full transition-all text-sm"
             >
               {saving ? (
                 <>
@@ -746,7 +812,7 @@ export default function ProfileClient({ authData }: { authData?: { userId: strin
                 </>
               ) : (
                 <>
-                  <Clock size={15} />
+                  <Save size={15} />
                   Save Profile
                 </>
               )}

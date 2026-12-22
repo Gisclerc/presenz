@@ -19,6 +19,7 @@ import {
 import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
+import { MODULE_FOCUS_COOKIE } from "@/lib/module-focus";
 
 export async function POST() {
   try {
@@ -112,7 +113,8 @@ export async function POST() {
     await pool
       .query(
         `UPDATE presenz_user_profiles
-         SET job_title = NULL,
+         SET display_name = NULL,
+             job_title = NULL,
              industry = NULL,
              years_experience = NULL,
              location = NULL,
@@ -128,7 +130,13 @@ export async function POST() {
       )
       .catch(() => {});
 
-    return NextResponse.json({ success: true });
+    const res = NextResponse.json({ success: true });
+    res.cookies.set(MODULE_FOCUS_COOKIE, "", {
+      path: "/",
+      maxAge: 0,
+      sameSite: "lax",
+    });
+    return res;
   } catch (err) {
     console.error("[user/reset POST] Error:", err);
     return NextResponse.json(

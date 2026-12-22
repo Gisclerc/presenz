@@ -44,8 +44,25 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await req.json();
-    const { full_name, role, primary_goal, active_modules, onboarding_complete, account_type } = body;
+    let body: Record<string, unknown>;
+    try {
+      const parsed = await req.json();
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+      }
+      body = parsed as Record<string, unknown>;
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
+
+    const { full_name, role, primary_goal, active_modules, onboarding_complete, account_type } = body as {
+      full_name?: string;
+      role?: string;
+      primary_goal?: string;
+      active_modules?: string[];
+      onboarding_complete?: boolean;
+      account_type?: "individual" | "enterprise_employee" | "enterprise_admin";
+    };
 
     const profileData: Partial<typeof presenzUserProfiles.$inferInsert> = {
       clerkUserId: userId,

@@ -3,6 +3,11 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { RotateCcw, AlertTriangle, Loader2 } from "lucide-react";
+import { useSession } from "@/lib/auth-client";
+import {
+  MODULE_FOCUS_COOKIE,
+  persistClientFocusModule,
+} from "@/lib/module-focus";
 
 const CLIENT_STORAGE_KEYS = [
   "presenz_onboarding",
@@ -13,6 +18,7 @@ const CLIENT_STORAGE_KEYS = [
 
 export function ResetProfileDataCard() {
   const router = useRouter();
+  const { data: session } = useSession();
   const [confirming, setConfirming] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -27,14 +33,30 @@ export function ResetProfileDataCard() {
         throw new Error(data.error || "Failed to reset profile data.");
       }
 
-      // Clear local intake/onboarding cache so the fresh start has no stale pre-fills
+      // Clear local intake/onboarding cache and single-module focus state
       try {
         for (const key of CLIENT_STORAGE_KEYS) {
           localStorage.removeItem(key);
         }
-        sessionStorage.removeItem("presenz_interview_results");
+        const focusKeysToRemove: string[] = [];
+        for (let i = 0; i < localStorage.length; i += 1) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith("presenz_focus_module_")) {
+            focusKeysToRemove.push(k);
+          }
+        }
+        for (const k of focusKeysToRemove) {
+          localStorage.removeItem(k);
+        }
+        sessionStorage.clear();
       } catch {
         // ignore storage errors
+      }
+
+      if (session?.user?.id) {
+        persistClientFocusModule(session.user.id, null);
+      } else if (typeof document !== "undefined") {
+        document.cookie = `${MODULE_FOCUS_COOKIE}=; path=/; max-age=0; SameSite=Lax`;
       }
 
       router.push("/dashboard/onboarding");
@@ -66,7 +88,10 @@ export function ResetProfileDataCard() {
       </p>
 
       {error && (
-        <p className="text-red-400 text-xs mb-4 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
+        <p
+          role="alert"
+          className="text-red-400 text-xs mb-4 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2"
+        >
           {error}
         </p>
       )}
@@ -78,7 +103,7 @@ export function ResetProfileDataCard() {
             setError(null);
             setConfirming(true);
           }}
-          className="inline-flex items-center gap-2 border border-amber-500/40 text-amber-300 hover:bg-amber-500/10 font-semibold px-5 py-2.5 rounded-full text-sm transition-all"
+          className="inline-flex items-center justify-center gap-2 min-h-[44px] border border-amber-500/40 text-amber-300 hover:bg-amber-500/10 font-semibold px-5 py-2.5 rounded-full text-sm transition-all"
         >
           <RotateCcw size={14} />
           Reset Profile Data
@@ -98,7 +123,7 @@ export function ResetProfileDataCard() {
               type="button"
               onClick={handleConfirmReset}
               disabled={resetting}
-              className="inline-flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-obsidian font-bold px-4 py-2 rounded-full text-xs transition-all disabled:opacity-60"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] bg-amber-500 hover:bg-amber-400 text-obsidian font-bold px-4 py-2 rounded-full text-xs transition-all disabled:opacity-60"
             >
               {resetting ? (
                 <>
@@ -116,7 +141,7 @@ export function ResetProfileDataCard() {
               type="button"
               onClick={() => setConfirming(false)}
               disabled={resetting}
-              className="border border-edge/20 text-edge hover:text-clean px-4 py-2 rounded-full text-xs font-medium transition-all disabled:opacity-50"
+              className="inline-flex items-center justify-center min-h-[44px] border border-edge/20 text-edge hover:text-clean px-4 py-2 rounded-full text-xs font-medium transition-all disabled:opacity-50"
             >
               Cancel
             </button>
