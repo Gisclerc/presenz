@@ -9,9 +9,17 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { signIn } from "@/lib/auth-client";
+import { sanitizeRedirectUrl } from "@/lib/auth-redirect";
 
-export default function SignInClient() {
+interface SignInClientProps {
+  callbackUrl?: string;
+}
+
+export default function SignInClient({
+  callbackUrl = "/dashboard",
+}: SignInClientProps) {
   const router = useRouter();
+  const safeCallbackUrl = sanitizeRedirectUrl(callbackUrl) ?? "/dashboard";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -23,13 +31,13 @@ export default function SignInClient() {
     setError(null);
     try {
       await signIn.email(
-        { email, password, callbackURL: "/dashboard" },
+        { email, password, callbackURL: safeCallbackUrl },
         {
           onError: (ctx: { error: { message?: string } }) => {
             setError(ctx.error.message || "Invalid email or password.");
           },
           onSuccess: () => {
-            router.push("/dashboard");
+            router.push(safeCallbackUrl);
             router.refresh();
           },
         }
@@ -47,7 +55,7 @@ export default function SignInClient() {
     setLoading(true);
     setError(null);
     try {
-      await signIn.social({ provider: "google", callbackURL: "/dashboard" });
+      await signIn.social({ provider: "google", callbackURL: safeCallbackUrl });
     } catch {
       setError("Google sign-in is currently unavailable. Please sign in with email.");
     } finally {

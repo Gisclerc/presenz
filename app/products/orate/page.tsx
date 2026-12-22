@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Nav } from "@/components/layout/Nav";
 import { Footer } from "@/components/layout/Footer";
+import { AuthAwareLink } from "@/components/auth/AuthAwareLink";
 import { ArrowRight } from "lucide-react";
 
 export const metadata: Metadata = {
@@ -54,13 +55,20 @@ export default function OratePage() {
               filler words, and presence. Train your voice until the room is yours.
             </p>
             <div className="flex flex-col sm:flex-row gap-4">
-              <Link
+              <AuthAwareLink
                 href="/sign-up?module=orate"
+                signedInHref="/dashboard/orate"
                 className="group inline-flex items-center gap-2 bg-signal hover:bg-depth text-white font-semibold px-8 py-4 rounded-full transition-all hover:shadow-xl hover:shadow-signal/25"
+                signedInChildren={
+                  <>
+                    Open Development
+                    <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />
+                  </>
+                }
               >
                 Practice Your First Speech Free
                 <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />
-              </Link>
+              </AuthAwareLink>
               <Link
                 href="/pricing"
                 className="inline-flex items-center gap-2 border border-edge/30 hover:border-signal/50 text-clean font-medium px-8 py-4 rounded-full transition-all hover:bg-chamber/50"
@@ -148,12 +156,18 @@ export default function OratePage() {
             Start speaking free.
           </h2>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Link
+            <AuthAwareLink
               href="/sign-up?module=orate"
+              signedInHref="/dashboard/orate"
               className="inline-flex items-center gap-2 bg-signal hover:bg-depth text-white font-bold px-8 py-4 rounded-full transition-all"
+              signedInChildren={
+                <>
+                  Open Development <ArrowRight size={16} />
+                </>
+              }
             >
               Start Speaking Free <ArrowRight size={16} />
-            </Link>
+            </AuthAwareLink>
             <Link
               href="/pricing"
               className="inline-flex items-center gap-2 border border-edge/30 text-clean font-medium px-8 py-4 rounded-full transition-all hover:border-signal/50"
@@ -163,9 +177,14 @@ export default function OratePage() {
           </div>
           <p className="text-edge/50 text-xs mt-4">
             Ready to put it under pressure?{" "}
-            <Link href="/products/learning" className="text-signal hover:underline">
+            <AuthAwareLink
+              href="/products/learning"
+              signedInHref="/dashboard/learning"
+              className="text-signal hover:underline"
+              signedInLabel="Open Learning →"
+            >
               Try Learning →
-            </Link>
+            </AuthAwareLink>
           </p>
         </div>
       </section>

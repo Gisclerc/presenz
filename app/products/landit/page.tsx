@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Nav } from "@/components/layout/Nav";
 import { Footer } from "@/components/layout/Footer";
+import { AuthAwareLink } from "@/components/auth/AuthAwareLink";
 import { ArrowRight, Target, FileText, DollarSign } from "lucide-react";
 
 export const metadata: Metadata = {
@@ -70,13 +71,20 @@ export default function LandItPage() {
               Everything you need to land the offer.
             </p>
             <div className="flex flex-col sm:flex-row gap-4">
-              <Link
+              <AuthAwareLink
                 href="/sign-up?module=landit"
+                signedInHref="/dashboard/landit"
                 className="group inline-flex items-center gap-2 bg-signal hover:bg-depth text-white font-semibold px-8 py-4 rounded-full transition-all hover:shadow-xl hover:shadow-signal/25"
+                signedInChildren={
+                  <>
+                    Open Recruitment
+                    <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />
+                  </>
+                }
               >
                 Start Recruitment Free
                 <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />
-              </Link>
+              </AuthAwareLink>
               <Link
                 href="/pricing"
                 className="inline-flex items-center gap-2 border border-edge/30 hover:border-signal/50 text-clean font-medium px-8 py-4 rounded-full transition-all hover:bg-chamber/50"
@@ -160,12 +168,18 @@ export default function LandItPage() {
             Your next interview starts here.
           </h2>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Link
+            <AuthAwareLink
               href="/sign-up?module=landit"
+              signedInHref="/dashboard/landit"
               className="inline-flex items-center gap-2 bg-signal hover:bg-depth text-white font-bold px-8 py-4 rounded-full transition-all"
+              signedInChildren={
+                <>
+                  Open Recruitment <ArrowRight size={16} />
+                </>
+              }
             >
               Get Recruitment Free <ArrowRight size={16} />
-            </Link>
+            </AuthAwareLink>
             <Link
               href="/pricing"
               className="inline-flex items-center gap-2 border border-edge/30 text-clean font-medium px-8 py-4 rounded-full transition-all hover:border-signal/50"
@@ -175,9 +189,14 @@ export default function LandItPage() {
           </div>
           <p className="text-edge/50 text-xs mt-4">
             Getting the interview isn&apos;t enough. Train your delivery with{" "}
-            <Link href="/products/orate" className="text-signal hover:underline">
+            <AuthAwareLink
+              href="/products/orate"
+              signedInHref="/dashboard/orate"
+              className="text-signal hover:underline"
+              signedInLabel="Open Development →"
+            >
               Development →
-            </Link>
+            </AuthAwareLink>
           </p>
         </div>
       </section>

@@ -7,11 +7,27 @@ import { useSession } from "@/lib/auth-client";
 import { UserMenu } from "@/components/auth/UserMenu";
 import { Menu, X } from "lucide-react";
 
-const navLinks = [
+const navLinks: Array<{
+  href: string;
+  signedInHref?: string;
+  label: string;
+}> = [
   { href: "/platform", label: "Platform" },
-  { href: "/products/landit", label: "Recruitment" },
-  { href: "/products/orate", label: "Development" },
-  { href: "/products/learning", label: "Learning" },
+  {
+    href: "/products/landit",
+    signedInHref: "/dashboard/landit",
+    label: "Recruitment",
+  },
+  {
+    href: "/products/orate",
+    signedInHref: "/dashboard/orate",
+    label: "Development",
+  },
+  {
+    href: "/products/learning",
+    signedInHref: "/dashboard/learning",
+    label: "Learning",
+  },
   { href: "/pricing", label: "Pricing" },
 ];
 
@@ -37,6 +53,18 @@ export function Nav() {
     setMobileOpen(false);
   }, [pathname]);
 
+  const isLinkActive = (link: { href: string; signedInHref?: string }) => {
+    if (pathname === link.href) return true;
+    if (
+      link.signedInHref &&
+      (pathname === link.signedInHref ||
+        pathname.startsWith(`${link.signedInHref}/`))
+    ) {
+      return true;
+    }
+    return false;
+  };
+
   return (
     <>
       <nav
@@ -59,17 +87,24 @@ export function Nav() {
 
             {/* Desktop Nav */}
             <div className="hidden md:flex items-center gap-8">
-              {navLinks.map((link) => (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className={`text-sm font-medium transition-colors hover:text-signal ${
-                    pathname === link.href ? "text-signal" : "text-edge"
-                  }`}
-                >
-                  {link.label}
-                </Link>
-              ))}
+              {navLinks.map((link) => {
+                const resolvedHref =
+                  isSignedIn && link.signedInHref
+                    ? link.signedInHref
+                    : link.href;
+                const active = isLinkActive(link);
+                return (
+                  <Link
+                    key={link.href}
+                    href={resolvedHref}
+                    className={`text-sm font-medium transition-colors hover:text-signal ${
+                      active ? "text-signal" : "text-edge"
+                    }`}
+                  >
+                    {link.label}
+                  </Link>
+                );
+              })}
             </div>
 
             {/* CTA Area */}
@@ -118,17 +153,23 @@ export function Nav() {
       {mobileOpen && (
         <div className="fixed inset-0 z-40 bg-obsidian flex flex-col pt-20 sm:pt-24 px-6">
           <div className="flex flex-col gap-6 mt-8">
-            {navLinks.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                className={`text-2xl font-semibold transition-colors hover:text-signal ${
-                  pathname === link.href ? "text-signal" : "text-clean"
-                }`}
-              >
-                {link.label}
-              </Link>
-            ))}
+            {navLinks.map((link) => {
+              const resolvedHref =
+                isSignedIn && link.signedInHref ? link.signedInHref : link.href;
+              const active = isLinkActive(link);
+              return (
+                <Link
+                  key={link.href}
+                  href={resolvedHref}
+                  onClick={() => setMobileOpen(false)}
+                  className={`text-2xl font-semibold transition-colors hover:text-signal ${
+                    active ? "text-signal" : "text-clean"
+                  }`}
+                >
+                  {link.label}
+                </Link>
+              );
+            })}
           </div>
           <div className="flex flex-col gap-3 mt-10">
             {isSignedIn ? (

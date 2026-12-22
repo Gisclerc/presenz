@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Nav } from "@/components/layout/Nav";
 import { Footer } from "@/components/layout/Footer";
+import { AuthAwareLink } from "@/components/auth/AuthAwareLink";
 import { ArrowRight, Sparkles } from "lucide-react";
 
 export const metadata: Metadata = {
@@ -96,13 +97,20 @@ export default function C3STPage() {
             </div>
 
             <div className="flex flex-col sm:flex-row gap-4">
-              <Link
+              <AuthAwareLink
                 href="/sign-up?module=learning"
+                signedInHref="/dashboard/learning"
                 className="group inline-flex items-center gap-2 bg-signal hover:bg-depth text-white font-semibold px-8 py-4 rounded-full transition-all hover:shadow-xl hover:shadow-signal/25"
+                signedInChildren={
+                  <>
+                    Open Learning
+                    <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />
+                  </>
+                }
               >
                 Start Your First Scenario Free
                 <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />
-              </Link>
+              </AuthAwareLink>
               <Link
                 href="/pricing"
                 className="inline-flex items-center gap-2 border border-edge/30 hover:border-signal/50 text-clean font-medium px-8 py-4 rounded-full transition-all hover:bg-chamber/50"
@@ -201,12 +209,18 @@ export default function C3STPage() {
           <p className="text-edge mb-8">
             Everything is unlocked during Free Beta. Run your first scenario now.
           </p>
-          <Link
+          <AuthAwareLink
             href="/sign-up?module=learning"
+            signedInHref="/dashboard/learning"
             className="inline-flex items-center gap-2 bg-signal hover:bg-depth text-white font-bold px-8 py-4 rounded-full transition-all"
+            signedInChildren={
+              <>
+                Open Learning <ArrowRight size={16} />
+              </>
+            }
           >
             Start Free Beta — Run Your First Scenario <ArrowRight size={16} />
-          </Link>
+          </AuthAwareLink>
         </div>
       </section>
 
