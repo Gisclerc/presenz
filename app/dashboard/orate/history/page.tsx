@@ -81,16 +81,25 @@ function scoreBadgeCss(score: number | null): string {
   return "bg-red-400/10 text-red-400";
 }
 
+function toFiniteScore(val: unknown): number | null {
+  if (val === null || val === undefined) return null;
+  const parsed = typeof val === "number" ? val : parseFloat(String(val));
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 function trendIcon(sessions: OratSession[]) {
-  if (sessions.length < 3) return null;
-  const recent = sessions.slice(0, 3).map((s) => s.overall_score ?? 0);
+  const scored = sessions.filter(
+    (s): s is OratSession & { overall_score: number } =>
+      typeof s.overall_score === "number" && Number.isFinite(s.overall_score)
+  );
+  if (scored.length < 3) return null;
+  const recent = scored.slice(0, 3).map((s) => s.overall_score);
   const avg = recent.reduce((a, b) => a + b, 0) / recent.length;
-  const older = sessions
-    .slice(3, 6)
-    .map((s) => s.overall_score ?? 0);
+  const older = scored.slice(3, 6).map((s) => s.overall_score);
   if (older.length === 0) return null;
   const oldAvg = older.reduce((a, b) => a + b, 0) / older.length;
   const diff = avg - oldAvg;
+  if (!Number.isFinite(diff)) return null;
   if (diff > 3) return { icon: TrendingUp, color: "text-green-400", label: `+${diff.toFixed(0)} improving` };
   if (diff < -3) return { icon: TrendingDown, color: "text-red-400", label: `${diff.toFixed(0)} declining` };
   return { icon: Minus, color: "text-edge/60", label: "Holding steady" };
@@ -249,6 +258,16 @@ function SessionRow({ session, index }: { session: OratSession; index: number })
             </ol>
           </div>
         )}
+
+        {/* Full Session Review Link */}
+        <div className="pt-2 border-t border-edge/10 flex justify-end">
+          <Link
+            href={`/dashboard/sessions/${session.id}`}
+            className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-lg text-xs font-semibold text-signal hover:text-clean hover:bg-signal/10 transition-colors"
+          >
+            View Full Session →
+          </Link>
+        </div>
       </div>
     </details>
   );
@@ -275,31 +294,56 @@ export default async function OrateHistoryPage() {
        ORDER BY created_at DESC LIMIT 50`,
       [userId]
     );
-    sessions = result.rows as OratSession[];
+    sessions = result.rows.map((row) => {
+      const parsedScore =
+        row.overall_score !== null && row.overall_score !== undefined
+          ? parseFloat(String(row.overall_score))
+          : null;
+      const parsedDuration = toFiniteScore(row.duration_seconds);
+      return {
+        ...row,
+        created_at:
+          row.created_at instanceof Date
+            ? row.created_at.toISOString()
+            : String(row.created_at),
+        overall_score:
+          parsedScore !== null && Number.isFinite(parsedScore)
+            ? Math.round(parsedScore)
+            : null,
+        duration_seconds:
+          parsedDuration !== null ? Math.round(parsedDuration) : null,
+      } as OratSession;
+    });
   } catch (err) {
     console.error("[orate/history] Unexpected error:", err);
     dbError = true;
   }
 
-  // ─── Aggregate stats ──────────────────────────────────────────────────────
+  // ─── Aggregate stats (strictly numeric — zero string concat / NaN) ────────
   const totalSessions = sessions.length;
+  const scoredSessions = sessions.filter(
+    (s): s is OratSession & { overall_score: number } =>
+      typeof s.overall_score === "number" && Number.isFinite(s.overall_score)
+  );
   const avgScore =
-    totalSessions > 0
+    scoredSessions.length > 0
       ? Math.round(
-          sessions.reduce((sum, s) => sum + (s.overall_score ?? 0), 0) / totalSessions
+          scoredSessions.reduce((sum, s) => sum + s.overall_score, 0) /
+            scoredSessions.length
         )
       : null;
-  const totalFillers = sessions.reduce(
-    (sum, s) => sum + (s.ai_feedback?.fillerTotal ?? 0),
-    0
-  );
+  const totalFillers = sessions.reduce((sum, s) => {
+    const val = toFiniteScore(s.ai_feedback?.fillerTotal);
+    return sum + (val ?? 0);
+  }, 0);
   const avgFillers =
     totalSessions > 0 ? Math.round(totalFillers / totalSessions) : null;
+  const wpmValues = sessions
+    .map((s) => toFiniteScore(s.ai_feedback?.wpm))
+    .filter((v): v is number => v !== null && v > 0);
   const avgWpm =
-    totalSessions > 0
-      ? Math.round(
-          sessions.reduce((sum, s) => sum + (s.ai_feedback?.wpm ?? 0), 0) / totalSessions
-        )
+    wpmValues.length > 0
+      ? Math.round(wpmValues.reduce((sum, v) => sum + v, 0) / wpmValues.length)
       : null;
 
   const trend = trendIcon(sessions);
@@ -310,16 +354,27 @@ export default async function OrateHistoryPage() {
     .reverse() // oldest first for chart
     .map((s) => ({
       date: new Date(s.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-      score: s.overall_score ?? 0,
+      score:
+        typeof s.overall_score === "number" && Number.isFinite(s.overall_score)
+          ? s.overall_score
+          : 0,
       drillType: s.metadata?.drill_type ?? "Session",
     }));
+
+  const sparkScores = sessions
+    .slice(0, 10)
+    .map((s) =>
+      typeof s.overall_score === "number" && Number.isFinite(s.overall_score)
+        ? s.overall_score
+        : 0
+    );
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12">
       {/* Back */}
       <Link
         href="/dashboard/orate"
-        className="inline-flex items-center gap-2 text-edge text-sm hover:text-clean transition-colors mb-8"
+        className="inline-flex items-center gap-2 min-h-[44px] py-2 text-edge text-sm hover:text-clean transition-colors mb-6"
       >
         <ArrowLeft size={14} /> Back to Development
       </Link>
@@ -401,7 +456,7 @@ export default async function OrateHistoryPage() {
               <span className="text-edge/50 text-xs">(based on last 3 sessions vs previous 3)</span>
             </div>
           )}
-          <ScoreSpark scores={sessions.slice(0, 10).map((s) => s.overall_score ?? 0)} />
+          <ScoreSpark scores={sparkScores} />
         </div>
       )}
 
@@ -421,7 +476,7 @@ export default async function OrateHistoryPage() {
             </p>
             <Link
               href="/dashboard/orate/session"
-              className="inline-flex items-center gap-2 bg-edge/80 hover:bg-edge text-obsidian font-bold px-5 py-2.5 rounded-full text-sm transition-all"
+              className="inline-flex items-center justify-center gap-2 bg-edge/80 hover:bg-edge text-obsidian font-bold px-6 py-3 min-h-[44px] rounded-full text-sm transition-all"
             >
               <Mic size={14} /> Start First Session
             </Link>
@@ -458,7 +513,7 @@ export default async function OrateHistoryPage() {
             </h2>
             <Link
               href="/dashboard/orate/session"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-edge hover:text-clean transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-2 text-xs font-semibold text-edge hover:text-clean transition-colors"
             >
               <Mic size={12} /> New Session
             </Link>

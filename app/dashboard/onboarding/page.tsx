@@ -10,8 +10,6 @@ import Image from "next/image";
 // Types
 // ─────────────────────────────────────────────────────────────────────────────
 
-type AccountTypeSelection = "individual" | "enterprise_invited";
-
 type FlowType = "account_select" | "individual" | "enterprise_invited";
 
 type InviteStatus = "idle" | "validating" | "valid" | "invalid" | "expired";
@@ -612,7 +610,7 @@ export default function OnboardingPage() {
                         : "bg-chamber/40 border-edge/10 text-edge hover:border-edge/30"
                     }`}
                   >
-                    <div className="flex justify-center mb-1">
+                    <div className="w-14 h-14 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center mx-auto mb-2 p-2">
                       <Image src={opt.icon} alt={opt.label} width={40} height={40} className="object-contain" />
                     </div>
                     <span className="text-xs font-medium">{opt.label}</span>
@@ -651,7 +649,7 @@ export default function OnboardingPage() {
                     : "bg-chamber/40 border-edge/10 hover:border-edge/30 hover:bg-chamber/60"
                 }`}
               >
-                <div className="flex justify-center mb-2">
+                <div className="w-14 h-14 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center mx-auto mb-2 p-2">
                   <Image src={opt.icon} alt={opt.label} width={44} height={44} className="object-contain" />
                 </div>
                 <span

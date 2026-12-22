@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { escapeHtml } from "@/lib/utils";
 import Link from "next/link";
 import { BGE_VOICE_ASSIGNMENTS } from "@/services/resonance/characters";
 import {
@@ -15,7 +14,6 @@ import {
   Zap,
   Activity,
   MessageSquare,
-  TrendingUp,
   ChevronDown,
   ChevronUp,
   RotateCcw,
@@ -49,7 +47,7 @@ export interface SpeechAnalysisResult {
 }
 
 export interface SpeechResultsLayoutProps {
-  results: any; // typed as any when SpeechAnalysisResult is not fully available
+  results: Partial<SpeechAnalysisResult> | null | undefined;
   onPracticeAgain?: () => void;
   onBackToDashboard?: () => void;
 }
@@ -165,7 +163,6 @@ function SeverityBadge({ severity }: { severity: "low" | "moderate" | "high" }) 
 
 /** Filler word row item */
 function FillerWordRow({ word, count }: { word: string; count: number }) {
-  const maxBar = 100;
   const width = Math.min(100, (count / 10) * 100);
   return (
     <div className="flex items-center gap-3">
@@ -238,8 +235,6 @@ export default function SpeechResultsLayout({
   // Wave 2: Resonance™ TTS state for AI coaching feedback
   const [isSpeaking, setIsSpeaking] = useState(false);
   const currentAudioRef = useRef<HTMLAudioElement | null>(null);
-  // ttsSpokenRef kept in case auto-speak is re-enabled later
-  const ttsSpokenRef = useRef(false);
 
   // Stop any playing audio (Resonance™ or browser fallback)
   const stopCurrentAudio = () => {
@@ -437,7 +432,7 @@ export default function SpeechResultsLayout({
                   What Went Well
                 </span>
               </div>
-              <p className="text-sm text-edge/90 leading-relaxed">{escapeHtml(whatWentWell)}</p>
+              <p className="text-sm text-edge/90 leading-relaxed">{whatWentWell}</p>
             </div>
           </section>
         )}
@@ -467,7 +462,7 @@ export default function SpeechResultsLayout({
                     <p className="text-edge/60 text-xs font-semibold uppercase tracking-wider mb-1">
                       Structure
                     </p>
-                    <p className="text-edge/80 text-sm leading-relaxed">{escapeHtml(structureAnalysis)}</p>
+                    <p className="text-edge/80 text-sm leading-relaxed">{structureAnalysis}</p>
                   </div>
                 </div>
               )}
@@ -487,18 +482,20 @@ export default function SpeechResultsLayout({
         )}
 
         {/* ── BOTTOM ACTIONS ────────────────────────────────────────────── */}
-        <div className="flex items-center justify-center gap-4 pt-2">
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
           <button
+            type="button"
             onClick={onBackToDashboard}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-lg border border-white/15 text-edge/60 hover:text-edge hover:border-edge/30 hover:bg-white/5 transition-colors text-sm font-medium"
+            className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] rounded-lg border border-white/15 text-edge/60 hover:text-edge hover:border-edge/30 hover:bg-white/5 transition-colors text-sm font-medium"
           >
             <LayoutDashboard size={15} />
             Back to Dashboard
           </button>
 
           <button
+            type="button"
             onClick={onPracticeAgain}
-            className="flex items-center gap-2 px-7 py-3 rounded-xl bg-edge text-obsidian font-semibold text-sm hover:bg-white transition-colors shadow-lg"
+            className="w-full sm:w-auto flex items-center justify-center gap-2 px-7 py-3 min-h-[44px] rounded-xl bg-edge text-obsidian font-semibold text-sm hover:bg-white transition-colors shadow-lg"
           >
             <RotateCcw size={15} />
             Practice Again
@@ -531,7 +528,7 @@ export default function SpeechResultsLayout({
         <div className="flex items-center justify-center pt-1">
           <Link
             href="/dashboard/orate/history"
-            className="flex items-center gap-2 px-5 py-2.5 rounded-lg border border-blue-500/30 text-blue-400 hover:border-blue-400/50 hover:bg-blue-900/20 transition-colors text-sm font-medium"
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] rounded-lg border border-blue-500/30 text-blue-400 hover:border-blue-400/50 hover:bg-blue-900/20 transition-colors text-sm font-medium"
           >
             View History →
           </Link>

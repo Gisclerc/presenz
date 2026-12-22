@@ -1,28 +1,26 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // useSpeechSession.ts — Echo / JDV Labs Sim Team
-// Sprint 3 · 2026-08-01
 //
 // Speech Session State Machine — for Development (speech coaching module)
-// Owns: Web Speech API lifecycle, transcript accumulation, WPM calc, analysis
-// Does NOT own: UI rendering (Sable), animations (Grove)
+// Owns: Universal mic lifecycle (via useMicInput: Web Speech API + MediaRecorder
+//       Gemini STT fallback), editable transcript state, WPM calc, analysis
 //
 // State machine transitions:
 //
 //   idle ──────────────────────► ready       (setupComplete called)
-//   ready ─────────────────────► recording   (startRecording called)
+//   ready | paused | error ────► recording   (startRecording called)
 //   recording ─────────────────► paused      (stopRecording called mid-session)
-//   paused ────────────────────► recording   (startRecording called again)
-//   recording ─────────────────► analyzing   (submitForAnalysis called)
-//   paused ────────────────────► analyzing   (submitForAnalysis called)
+//   ready | paused | recording | error ─► analyzing (submitForAnalysis called)
 //   analyzing ─────────────────► results     (API response received)
-//   analyzing ─────────────────► error       (API failure)
+//   analyzing | any ───────────► error       (recoverable — never bricks session)
+//   error ─────────────────────► ready|paused (clearError / setTranscript / startRecording)
 //   any ───────────────────────► idle        (reset called)
-//   any ───────────────────────► error       (unhandled exception)
 // ─────────────────────────────────────────────────────────────────────────────
 
 "use client";
 
 import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useMicInput } from "./useMicInput";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -33,7 +31,7 @@ export type SpeechSessionState =
   | "paused"     // Recording paused (transcript preserved)
   | "analyzing"  // Submitted to API, awaiting analysis
   | "results"    // Analysis complete — show results
-  | "error";     // Something went wrong
+  | "error";     // Recoverable error state
 
 export interface SpeechConfig {
   topic?: string;
@@ -41,7 +39,7 @@ export interface SpeechConfig {
   targetWPM?: number;
   mode?: string;                          // drill type ID (e.g. "Investor Pitch", "Custom")
   targetAudience?: string;                // required by API
-  intakeContext?: Record<string, unknown>; // optional, passed to Claude
+  intakeContext?: Record<string, unknown>; // optional, passed to AI coach
 }
 
 export interface SpeechAnalysisResult {
@@ -68,12 +66,13 @@ export interface SpeechAnalysisResult {
 export interface UseSpeechSession {
   // ── State ─────────────────────────────────────────────────────────────────
   state: SpeechSessionState;
-  transcript: string;           // Accumulated final transcript
-  interimTranscript: string;    // Real-time partial transcript (not committed)
+  transcript: string;           // Accumulated / editable final transcript
+  interimTranscript: string;    // Real-time partial transcript (Web Speech mode)
   wordCount: number;
   estimatedWPM: number;
   durationSeconds: number;
   isRecording: boolean;
+  isTranscribing: boolean;
   isSupported: boolean;
   results: SpeechAnalysisResult | null;
   error: string | null;
@@ -81,6 +80,8 @@ export interface UseSpeechSession {
   setupComplete: () => void;
   startRecording: () => void;
   stopRecording: () => void;
+  setTranscript: (text: string) => void;
+  clearError: () => void;
   submitForAnalysis: (config: SpeechConfig) => Promise<void>;
   reset: () => void;
 }
@@ -90,7 +91,6 @@ export interface UseSpeechSession {
 interface SpeechSessionInternalState {
   sessionState: SpeechSessionState;
   transcript: string;
-  interimTranscript: string;
   durationSeconds: number;
   results: SpeechAnalysisResult | null;
   error: string | null;
@@ -100,9 +100,11 @@ type SpeechAction =
   | { type: "SETUP_COMPLETE" }
   | { type: "RECORDING_STARTED" }
   | { type: "RECORDING_STOPPED" }
-  | { type: "TRANSCRIPT_UPDATE"; final: string; interim: string }
+  | { type: "TRANSCRIPT_UPDATE"; final: string }
+  | { type: "SET_TRANSCRIPT"; text: string }
+  | { type: "CLEAR_ERROR" }
   | { type: "TICK" }
-  | { type: "SUBMIT_ANALYSIS" }
+  | { type: "SUBMIT_ANALYSIS"; transcript: string }
   | { type: "ANALYSIS_COMPLETE"; results: SpeechAnalysisResult }
   | { type: "SET_ERROR"; error: string }
   | { type: "RESET" };
@@ -110,7 +112,6 @@ type SpeechAction =
 const initialState: SpeechSessionInternalState = {
   sessionState: "idle",
   transcript: "",
-  interimTranscript: "",
   durationSeconds: 0,
   results: null,
   error: null,
@@ -128,18 +129,48 @@ function reducer(
       return { ...state, sessionState: "ready" };
 
     case "RECORDING_STARTED":
-      if (state.sessionState !== "ready" && state.sessionState !== "paused") return state;
+      if (
+        state.sessionState !== "ready" &&
+        state.sessionState !== "paused" &&
+        state.sessionState !== "error"
+      ) {
+        return state;
+      }
       return { ...state, sessionState: "recording", error: null };
 
     case "RECORDING_STOPPED":
       if (state.sessionState !== "recording") return state;
-      return { ...state, sessionState: "paused", interimTranscript: "" };
+      return { ...state, sessionState: "paused" };
 
     case "TRANSCRIPT_UPDATE":
       return {
         ...state,
         transcript: action.final,
-        interimTranscript: action.interim,
+      };
+
+    case "SET_TRANSCRIPT":
+      return {
+        ...state,
+        transcript: action.text,
+        error: null,
+        sessionState:
+          state.sessionState === "error"
+            ? state.durationSeconds > 0
+              ? "paused"
+              : "ready"
+            : state.sessionState,
+      };
+
+    case "CLEAR_ERROR":
+      return {
+        ...state,
+        error: null,
+        sessionState:
+          state.sessionState === "error"
+            ? state.durationSeconds > 0
+              ? "paused"
+              : "ready"
+            : state.sessionState,
       };
 
     case "TICK":
@@ -147,14 +178,27 @@ function reducer(
       return { ...state, durationSeconds: state.durationSeconds + 1 };
 
     case "SUBMIT_ANALYSIS":
-      if (state.sessionState !== "recording" && state.sessionState !== "paused") return state;
-      return { ...state, sessionState: "analyzing", interimTranscript: "", error: null };
+      if (
+        state.sessionState !== "ready" &&
+        state.sessionState !== "paused" &&
+        state.sessionState !== "recording" &&
+        state.sessionState !== "error"
+      ) {
+        return state;
+      }
+      return {
+        ...state,
+        sessionState: "analyzing",
+        transcript: action.transcript,
+        error: null,
+      };
 
     case "ANALYSIS_COMPLETE":
       return {
         ...state,
         sessionState: "results",
         results: action.results,
+        error: null,
       };
 
     case "SET_ERROR":
@@ -181,26 +225,6 @@ function calcWPM(wordCount: number, durationSeconds: number): number {
   return Math.round((wordCount / durationSeconds) * 60);
 }
 
-// Check browser support (SSR safe) — Sprint 1 port: excludes Safari iOS (continuous mode fails silently)
-function checkSpeechSupport(): boolean {
-  if (typeof window === "undefined") return false;
-  const hasAPI = !!(
-    (window as Window & { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown })
-      .SpeechRecognition ||
-    (window as Window & { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown })
-      .webkitSpeechRecognition
-  );
-  if (!hasAPI) return false;
-  // Safari iOS: webkitSpeechRecognition exists but continuous=true silently fails.
-  // Detect: has webkit flag, no chrome flag, on iOS device.
-  const ua = navigator.userAgent;
-  const isSafariIOS = /iPad|iPhone|iPod/.test(ua) &&
-    !!(window as unknown as { webkit?: unknown }).webkit &&
-    !(window as unknown as { chrome?: unknown }).chrome;
-  if (isSafariIOS) return false;
-  return true;
-}
-
 // ─── Hook ─────────────────────────────────────────────────────────────────────
 
 export function useSpeechSession(): UseSpeechSession {
@@ -208,18 +232,10 @@ export function useSpeechSession(): UseSpeechSession {
   const stateRef = useRef(state);
   stateRef.current = state;
 
-  // Web Speech API ref
-  const recognitionRef = useRef<SpeechRecognition | null>(null);
   // Timer interval ref
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  // Accumulated final transcript across recognition sessions (for pause/resume)
+  // Accumulated / manually edited transcript ref (always current across async calls)
   const accumulatedTranscriptRef = useRef<string>("");
-  // 30s watchdog — auto-stops stuck recognition (Sprint 1 port from useMicInput F16)
-  const watchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Intentional stop flag — prevents onend from auto-restarting after submit/stop
-  const stoppedIntentionallyRef = useRef(false);
-
-  const isSupported = checkSpeechSupport();
 
   // ── Timer management ───────────────────────────────────────────────────────
   const startTimer = useCallback(() => {
@@ -236,111 +252,38 @@ export function useSpeechSession(): UseSpeechSession {
     }
   }, []);
 
-  // ── Watchdog helpers (Sprint 1 port from useMicInput F16) ─────────────────
-  const clearWatchdog = useCallback(() => {
-    if (watchdogRef.current !== null) {
-      clearTimeout(watchdogRef.current);
-      watchdogRef.current = null;
-    }
-  }, []);
-
-  const resetWatchdog = useCallback(() => {
-    clearWatchdog();
-    watchdogRef.current = setTimeout(() => {
-      // 30s with no onresult — recognition is stuck
-      stoppedIntentionallyRef.current = true;
-      recognitionRef.current?.stop();
-      recognitionRef.current = null;
-      watchdogRef.current = null;
-      dispatch({ type: "SET_ERROR", error: "Microphone stopped responding — tap to restart" });
+  // ── Universal mic hook (Web Speech API + automatic MediaRecorder Gemini STT fallback) ──
+  const mic = useMicInput({
+    onTranscriptChange: (nextTranscript: string) => {
+      accumulatedTranscriptRef.current = nextTranscript;
+      dispatch({ type: "TRANSCRIPT_UPDATE", final: nextTranscript });
+    },
+    onError: (message: string) => {
       stopTimer();
-    }, 30000);
-  }, [clearWatchdog, stopTimer]);
+      dispatch({ type: "SET_ERROR", error: message });
+    },
+    lang: "en-US",
+  });
 
-  // Cleanup on unmount
+  // Sync recording lifecycle between useMicInput and reducer state + timer
+  useEffect(() => {
+    if (mic.isRecording) {
+      if (stateRef.current.sessionState !== "recording") {
+        dispatch({ type: "RECORDING_STARTED" });
+      }
+      startTimer();
+    } else if (stateRef.current.sessionState === "recording") {
+      stopTimer();
+      dispatch({ type: "RECORDING_STOPPED" });
+    }
+  }, [mic.isRecording, startTimer, stopTimer]);
+
+  // Cleanup timer on unmount (useMicInput cleans up its own mic streams/recognition)
   useEffect(() => {
     return () => {
-      clearWatchdog();
-      stopTimer();
-      stoppedIntentionallyRef.current = true;
-      recognitionRef.current?.stop();
-    };
-  }, [clearWatchdog, stopTimer]);
-
-  // ── Recognition setup ──────────────────────────────────────────────────────
-  const createRecognition = useCallback((): SpeechRecognition | null => {
-    if (!isSupported) return null;
-
-    const Win = window as Window & {
-      SpeechRecognition?: new () => SpeechRecognition;
-      webkitSpeechRecognition?: new () => SpeechRecognition;
-    };
-    const SpeechRecognitionAPI = Win.SpeechRecognition ?? Win.webkitSpeechRecognition;
-    if (!SpeechRecognitionAPI) return null;
-
-    const recognition = new SpeechRecognitionAPI();
-    recognition.continuous = true;
-    recognition.interimResults = true;
-    recognition.lang = "en-US";
-    recognition.maxAlternatives = 1;
-
-    recognition.onresult = (event: SpeechRecognitionEvent) => {
-      // Reset watchdog on every result — recognition is alive (Sprint 1 port F16)
-      resetWatchdog();
-
-      let interimText = "";
-      let newFinalText = "";
-
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const result = event.results[i];
-        if (result.isFinal) {
-          newFinalText += result[0].transcript;
-        } else {
-          interimText += result[0].transcript;
-        }
-      }
-
-      if (newFinalText) {
-        // Append to accumulated final transcript (preserves across pause/resume)
-        const prev = accumulatedTranscriptRef.current;
-        accumulatedTranscriptRef.current = prev
-          ? prev.trimEnd() + " " + newFinalText.trim()
-          : newFinalText.trim();
-      }
-
-      dispatch({
-        type: "TRANSCRIPT_UPDATE",
-        final: accumulatedTranscriptRef.current,
-        interim: interimText,
-      });
-    };
-
-    recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
-      // 'no-speech' and 'aborted' are not fatal errors during normal use
-      if (event.error === "no-speech" || event.error === "aborted") return;
-      // Fatal errors: surface clearly, not swallowed (Sprint 1 port F17)
-      const message = event.error === "not-allowed" || event.error === "service-not-allowed"
-        ? "Microphone access denied. Check browser permissions to use voice input."
-        : `Microphone error: ${event.error}`;
-      clearWatchdog();
-      dispatch({ type: "SET_ERROR", error: message });
       stopTimer();
     };
-
-    recognition.onend = () => {
-      // Use stoppedIntentionallyRef to avoid restart after submit/stop (Sprint 1 port)
-      if (!stoppedIntentionallyRef.current && stateRef.current.sessionState === "recording") {
-        try {
-          recognition.start();
-        } catch {
-          // Already restarting or stopped — ignore
-          stopTimer();
-        }
-      }
-    };
-
-    return recognition;
-  }, [isSupported, stopTimer, resetWatchdog, clearWatchdog]);
+  }, [stopTimer]);
 
   // ── Actions ────────────────────────────────────────────────────────────────
 
@@ -348,122 +291,163 @@ export function useSpeechSession(): UseSpeechSession {
     dispatch({ type: "SETUP_COMPLETE" });
   }, []);
 
+  const clearError = useCallback(() => {
+    dispatch({ type: "CLEAR_ERROR" });
+  }, []);
+
+  const setTranscript = useCallback(
+    (text: string) => {
+      accumulatedTranscriptRef.current = text;
+      mic.syncTranscript(text);
+      dispatch({ type: "SET_TRANSCRIPT", text });
+    },
+    [mic]
+  );
+
   const startRecording = useCallback(() => {
     const current = stateRef.current;
-    if (current.sessionState !== "ready" && current.sessionState !== "paused") return;
-
-    if (!isSupported) {
-      dispatch({ type: "SET_ERROR", error: "Speech recognition not supported in this browser." });
+    if (
+      current.sessionState !== "ready" &&
+      current.sessionState !== "paused" &&
+      current.sessionState !== "error"
+    ) {
       return;
     }
 
-    // Create fresh recognition if not pausing/resuming
-    if (!recognitionRef.current) {
-      recognitionRef.current = createRecognition();
+    if (!mic.isSupported) {
+      dispatch({
+        type: "SET_ERROR",
+        error: "Voice input is not supported in this browser. Please type or paste your speech below.",
+      });
+      return;
     }
 
-    stoppedIntentionallyRef.current = false; // allow auto-restart on unexpected end
-
-    try {
-      recognitionRef.current?.start();
-      dispatch({ type: "RECORDING_STARTED" });
-      startTimer();
-      resetWatchdog(); // Start 30s watchdog (Sprint 1 port F16)
-    } catch {
-      dispatch({ type: "SET_ERROR", error: "Failed to start microphone. Check browser permissions." });
+    // Recover cleanly from any previous error and keep manually typed text in sync
+    if (current.sessionState === "error") {
+      dispatch({ type: "CLEAR_ERROR" });
     }
-  }, [isSupported, createRecognition, startTimer, resetWatchdog]);
+    mic.syncTranscript(accumulatedTranscriptRef.current);
+    mic.startListening();
+  }, [mic]);
 
   const stopRecording = useCallback(() => {
     const current = stateRef.current;
-    if (current.sessionState !== "recording") return;
+    if (current.sessionState !== "recording" && !mic.isRecording) return;
 
-    clearWatchdog(); // Clear watchdog on intentional pause (Sprint 1 port F16)
-    stoppedIntentionallyRef.current = true;
-    recognitionRef.current?.stop();
+    mic.stopListening();
     stopTimer();
     dispatch({ type: "RECORDING_STOPPED" });
-  }, [stopTimer, clearWatchdog]);
+  }, [mic, stopTimer]);
 
-  const submitForAnalysis = useCallback(async (config: SpeechConfig) => {
-    const current = stateRef.current;
-    if (current.sessionState !== "recording" && current.sessionState !== "paused") return;
-
-    // Stop recognition if still running
-    if (current.sessionState === "recording") {
-      clearWatchdog(); // Clear watchdog before stopping (Sprint 1 port)
-      stoppedIntentionallyRef.current = true;
-      recognitionRef.current?.stop();
-      stopTimer();
-    }
-
-    dispatch({ type: "SUBMIT_ANALYSIS" });
-
-    const finalTranscript = accumulatedTranscriptRef.current;
-    const words = countWords(finalTranscript);
-    const wpm = calcWPM(words, current.durationSeconds);
-
-    try {
-      const response = await fetch("/api/orate/analyze", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          transcript: finalTranscript,
-          drillType: config.mode ?? "Custom",
-          topic: config.topic ?? "",
-          duration: current.durationSeconds,         // renamed: durationSeconds → duration
-          targetAudience: config.targetAudience ?? "General Audience",
-          intakeContext: config.intakeContext ?? undefined,
-        }),
-      });
-
-      if (!response.ok) {
-        const err = await response.json().catch(() => ({ error: "Analysis failed" }));
-        throw new Error(err.error ?? `HTTP ${response.status}`);
+  const submitForAnalysis = useCallback(
+    async (config: SpeechConfig) => {
+      const current = stateRef.current;
+      if (
+        current.sessionState !== "ready" &&
+        current.sessionState !== "paused" &&
+        current.sessionState !== "recording" &&
+        current.sessionState !== "error"
+      ) {
+        return;
       }
 
-      const data = await response.json();
+      if (mic.isTranscribing) return;
 
-      const results: SpeechAnalysisResult = {
-        sessionId: data.sessionId ?? null,
-        overallScore: data.overallScore ?? 0,
-        clarityScore: data.clarityScore ?? 0,
-        structureScore: data.structureScore ?? 0,
-        presenceScore: data.presenceScore ?? 0,
-        wpm: data.wpm ?? wpm,
-        pacingVerdict: data.pacingVerdict ?? "ideal",
-        fillerCount: data.fillerCount ?? 0,
-        fillerBreakdown: data.fillerBreakdown ?? {},
-        recommendations: data.recommendations ?? [],
-        whatWentWell: data.whatWentWell ?? "",
-        structureAnalysis: data.structureAnalysis,
-        pacingNote: data.pacingNote,
-        fillerNote: data.fillerNote,
-        transcript: finalTranscript,
-        durationSeconds: current.durationSeconds,
-        wordCount: words,
-      };
+      const liveInterim =
+        current.sessionState === "recording" || mic.isRecording
+          ? mic.interimTranscript.trim()
+          : "";
 
-      dispatch({ type: "ANALYSIS_COMPLETE", results });
-    } catch (err) {
-      dispatch({
-        type: "SET_ERROR",
-        error: err instanceof Error ? err.message : "Analysis failed",
-      });
-    }
-  }, [stopTimer, clearWatchdog]);
+      // Stop mic if still active
+      if (current.sessionState === "recording" || mic.isRecording) {
+        mic.stopListening();
+        stopTimer();
+      }
+
+      const finalTranscript = [accumulatedTranscriptRef.current.trim(), liveInterim]
+        .filter(Boolean)
+        .join(" ")
+        .trim();
+
+      if (finalTranscript.length < 20) {
+        dispatch({
+          type: "SET_ERROR",
+          error:
+            "Please speak or type at least a few sentences (20+ characters) before analyzing.",
+        });
+        return;
+      }
+
+      accumulatedTranscriptRef.current = finalTranscript;
+      mic.syncTranscript(finalTranscript);
+      dispatch({ type: "SUBMIT_ANALYSIS", transcript: finalTranscript });
+
+      const words = countWords(finalTranscript);
+      const wpm = calcWPM(words, current.durationSeconds);
+
+      try {
+        const response = await fetch("/api/orate/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            transcript: finalTranscript,
+            drillType: config.mode ?? "Custom",
+            topic: config.topic ?? "",
+            duration: current.durationSeconds > 0 ? current.durationSeconds : null,
+            targetAudience: config.targetAudience ?? "General Audience",
+            intakeContext: config.intakeContext ?? undefined,
+          }),
+        });
+
+        if (!response.ok) {
+          const err = await response.json().catch(() => ({ error: "Analysis failed" }));
+          throw new Error(err.error ?? `HTTP ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        const results: SpeechAnalysisResult = {
+          sessionId: data.sessionId ?? null,
+          overallScore: data.overallScore ?? 0,
+          clarityScore: data.clarityScore ?? 0,
+          structureScore: data.structureScore ?? 0,
+          presenceScore: data.presenceScore ?? 0,
+          wpm: data.wpm ?? wpm,
+          pacingVerdict: data.pacingVerdict ?? "ideal",
+          fillerCount: data.fillerCount ?? 0,
+          fillerBreakdown: data.fillerBreakdown ?? {},
+          recommendations: data.recommendations ?? [],
+          whatWentWell: data.whatWentWell ?? "",
+          structureAnalysis: data.structureAnalysis,
+          pacingNote: data.pacingNote,
+          fillerNote: data.fillerNote,
+          transcript: finalTranscript,
+          durationSeconds: current.durationSeconds,
+          wordCount: words,
+        };
+
+        dispatch({ type: "ANALYSIS_COMPLETE", results });
+      } catch (err) {
+        dispatch({
+          type: "SET_ERROR",
+          error: err instanceof Error ? err.message : "Analysis failed",
+        });
+      }
+    },
+    [mic, stopTimer]
+  );
 
   const reset = useCallback(() => {
-    clearWatchdog();
-    stoppedIntentionallyRef.current = true;
-    recognitionRef.current?.stop();
-    recognitionRef.current = null;
+    mic.stopListening();
+    mic.clearTranscript();
     stopTimer();
     accumulatedTranscriptRef.current = "";
     dispatch({ type: "RESET" });
-  }, [stopTimer, clearWatchdog]);
+  }, [mic, stopTimer]);
 
   // ── Derived values ─────────────────────────────────────────────────────────
+  const interimTranscript =
+    state.sessionState === "recording" || mic.isRecording ? mic.interimTranscript : "";
   const wordCount = countWords(state.transcript);
   const estimatedWPM = calcWPM(wordCount, state.durationSeconds);
 
@@ -471,17 +455,20 @@ export function useSpeechSession(): UseSpeechSession {
   return {
     state: state.sessionState,
     transcript: state.transcript,
-    interimTranscript: state.interimTranscript,
+    interimTranscript,
     wordCount,
     estimatedWPM,
     durationSeconds: state.durationSeconds,
-    isRecording: state.sessionState === "recording",
-    isSupported,
+    isRecording: state.sessionState === "recording" || mic.isRecording,
+    isTranscribing: mic.isTranscribing,
+    isSupported: mic.isSupported,
     results: state.results,
     error: state.error,
     setupComplete,
     startRecording,
     stopRecording,
+    setTranscript,
+    clearError,
     submitForAnalysis,
     reset,
   };

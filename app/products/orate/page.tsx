@@ -40,7 +40,7 @@ export default function OratePage() {
         <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="max-w-3xl">
             <span className="inline-block text-xs font-black tracking-widest uppercase text-edge bg-edge/10 px-3 py-1 rounded mb-6">
-              SPEAK
+              DEVELOPMENT
             </span>
             <h1 className="text-5xl sm:text-6xl md:text-7xl font-black text-clean mb-6 leading-tight">
               You know what to say.
@@ -89,7 +89,7 @@ export default function OratePage() {
             })}
           </div>
           <p className="text-edge/70 text-sm italic">
-            The difference between the first take and the tenth. That's Development.
+            The difference between the first take and the tenth. That&apos;s Development.
           </p>
         </div>
       </section>

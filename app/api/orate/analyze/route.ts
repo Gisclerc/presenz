@@ -126,7 +126,7 @@ export async function POST(req: NextRequest) {
       const lastMs = new Date(recentSession.completed_at).getTime();
       if (Date.now() - lastMs < 30_000) {
         return NextResponse.json(
-          { error: "You've analyzed several sessions recently. Please wait a few minutes before trying again." },
+          { error: "Please wait 30 seconds before analyzing another speech session." },
           { status: 429 }
         );
       }
@@ -260,12 +260,30 @@ For context: ${drillType === "Investor Pitch" ? "This is a pitch context — str
       wordCount,
     };
 
+    const topicOrScenario = topic
+      ? `${drillType} — ${topic}`
+      : drillType || "Speech Practice";
+
+    const assistantFeedbackText = [
+      aiAnalysis.whatWentWell,
+      ...(aiAnalysis.recommendations || []).map((r, i) => `${i + 1}. ${r}`),
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+
+    const conversationHistory = [
+      { role: "user", content: transcript },
+      { role: "assistant", content: assistantFeedbackText },
+    ];
+
     // Insert session record
     const sessionResult = await pool.query(
       `INSERT INTO presenz_sessions
        (clerk_user_id, module, session_type, status, overall_score, subscores, ai_feedback,
-        transcript_text, duration_seconds, completed_at, metadata)
-       VALUES ($1, 'orate', 'speech_coaching', 'completed', $2, $3, $4, $5, $6, now(), $7)
+        transcript_text, duration_seconds, completed_at, metadata,
+        topic_or_scenario, turn_count, conversation_history, last_activity_at)
+       VALUES ($1, 'orate', 'speech_coaching', 'completed', $2, $3, $4, $5, $6, now(), $7,
+               $8, 1, $9, now())
        RETURNING id`,
       [
         userId,
@@ -275,12 +293,71 @@ For context: ${drillType === "Investor Pitch" ? "This is a pitch context — str
         transcript,
         duration,
         JSON.stringify({ drill_type: drillType, topic, target_audience: targetAudience }),
+        topicOrScenario,
+        JSON.stringify(conversationHistory),
       ]
     );
 
     sessionId = sessionResult.rows[0]?.id ?? null;
 
     if (sessionId) {
+      // Recalculate live Development (orate) score and overall Readiness score (non-fatal)
+      try {
+        const avgResult = await pool.query(
+          `SELECT AVG(overall_score)::float AS avg_score
+           FROM presenz_sessions
+           WHERE clerk_user_id = $1
+             AND module = 'orate'
+             AND status = 'completed'
+             AND overall_score IS NOT NULL`,
+          [userId]
+        );
+
+        const rawAvg = avgResult.rows[0]?.avg_score;
+        const hasAvg = typeof rawAvg === "number" && Number.isFinite(rawAvg);
+
+        const profileResult = await pool.query(
+          `SELECT landit_score, orate_score, c3st_score
+           FROM presenz_user_profiles
+           WHERE clerk_user_id = $1
+           LIMIT 1`,
+          [userId]
+        );
+
+        if (profileResult.rows.length > 0) {
+          const prof = profileResult.rows[0];
+          const prevOrate = parseFloat(prof.orate_score ?? "0") || 0;
+          const newOrate = hasAvg
+            ? Math.round(rawAvg * 100) / 100
+            : Math.round(aiAnalysis.overallScore * 100) / 100;
+          const landitScore = parseFloat(prof.landit_score ?? "0") || 0;
+          const c3stScore = parseFloat(prof.c3st_score ?? "0") || 0;
+          const readinessScore =
+            Math.round(
+              (landitScore * 0.4 + newOrate * 0.35 + c3stScore * 0.25) * 100
+            ) / 100;
+          const delta = Math.round((newOrate - prevOrate) * 100) / 100;
+
+          await pool.query(
+            `UPDATE presenz_user_profiles
+             SET orate_score = $1,
+                 readiness_score = $2,
+                 last_active_at = now(),
+                 updated_at = now()
+             WHERE clerk_user_id = $3`,
+            [newOrate.toFixed(2), readinessScore.toFixed(2), userId]
+          );
+
+          await pool.query(
+            `INSERT INTO presenz_readiness_history
+               (clerk_user_id, module, score, delta, trigger_session_id, recorded_at)
+             VALUES ($1, 'orate', $2, $3, $4, now())`,
+            [userId, newOrate.toFixed(2), delta.toFixed(2), sessionId]
+          );
+        }
+      } catch (readinessErr) {
+        console.error("[orate/analyze] Readiness recalculation error (non-fatal):", readinessErr);
+      }
       // Insert speech metrics
       try {
         await pool.query(
@@ -368,7 +445,6 @@ For context: ${drillType === "Investor Pitch" ? "This is a pitch context — str
         // Score trend (compare recent vs previous 3-session window)
         let scoreTrend = "stable";
         if (n >= 6) {
-          const recentScoreAvg = newOverallAvg; // simplified
           const prevScore = existing?.avg_overall_score ?? newOverallAvg;
           if (newOverallAvg - prevScore > 2) scoreTrend = "improving";
           else if (newOverallAvg - prevScore < -2) scoreTrend = "declining";

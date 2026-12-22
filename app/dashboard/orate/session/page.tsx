@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import { useSession } from "@/lib/auth-client";
 import Link from "next/link";
 import {
@@ -18,7 +19,6 @@ import {
 import WaveformVisualizer, { WaveformState } from "@/components/sessions/WaveformVisualizer";
 import SpeechResultsLayout from "@/components/sessions/SpeechResultsLayout";
 import SpeechSessionRoom, { DrillType } from "@/components/sessions/SpeechSessionRoom";
-import { escapeHtml } from "@/lib/utils";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -58,6 +58,7 @@ interface AnalysisResult {
   structureAnalysis: string;
   pacingNote: string;
   fillerNote?: string;
+  transcript?: string;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -338,6 +339,10 @@ function GuestGate({ featureName }: { featureName: string }) {
 }
 
 export default function OratePracticeSession() {
+  const router = useRouter();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
   const { data: _baSession, isPending: _baPending } = useSession();
   const userId = _baSession?.user?.id;
   const isLoaded = !_baPending;
@@ -362,11 +367,36 @@ export default function OratePracticeSession() {
   const [intakeContext, setIntakeContext] = useState<Record<string, unknown> | null>(null);
 
   useEffect(() => {
-    const raw = localStorage.getItem("presenz_intake_orate");
-    if (raw) {
-      try { setIntakeContext(JSON.parse(raw)); } catch {}
+    let hasLocal = false;
+    try {
+      const raw = localStorage.getItem("presenz_intake_orate");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
+          setIntakeContext(parsed);
+          hasLocal = true;
+        }
+      }
+    } catch {}
+
+    if (!hasLocal && effectivelySignedIn) {
+      let cancelled = false;
+      fetch("/api/user/module-preferences?module=orate")
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (cancelled || !data?.preferences) return;
+          const prefs = data.preferences as Record<string, unknown>;
+          setIntakeContext(prefs);
+          try {
+            localStorage.setItem("presenz_intake_orate", JSON.stringify(prefs));
+          } catch {}
+        })
+        .catch(() => {});
+      return () => {
+        cancelled = true;
+      };
     }
-  }, []);
+  }, [effectivelySignedIn]);
 
   // ─── Phase ────────────────────────────────────────────────────────────────
   const [phase, setPhase] = useState<Phase>("setup");
@@ -479,7 +509,7 @@ export default function OratePracticeSession() {
       }
 
       const data: AnalysisResult = await res.json();
-      setAnalysisResult(data);
+      setAnalysisResult({ ...data, transcript: fullTranscript });
       setPhase("results");
     } catch (err) {
       clearTimeout(timeoutId);
@@ -519,8 +549,8 @@ export default function OratePracticeSession() {
   // Render
   // ─────────────────────────────────────────────────────────────────────────
 
-  // Show loading spinner while Clerk initializes (max 3s before timeout)
-  if (!effectivelyLoaded) {
+  // Show loading spinner until hydrated & auth initializes (max 3s before timeout)
+  if (!mounted || !effectivelyLoaded) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <Loader2 size={32} className="text-edge animate-spin" />
@@ -534,8 +564,11 @@ export default function OratePracticeSession() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12">
-      {/* Back link */}
+    <div
+      className={`${
+        phase === "session" ? "max-w-4xl" : "max-w-2xl"
+      } mx-auto px-4 sm:px-6 py-10 sm:py-12`}
+    >
       {/* Exit confirmation dialog */}
       {showExitConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
@@ -545,16 +578,16 @@ export default function OratePracticeSession() {
             <div className="flex gap-3 justify-center">
               <button
                 onClick={() => setShowExitConfirm(false)}
-                className="px-5 py-2 rounded-lg border border-white/15 text-edge/70 hover:text-edge text-sm"
+                className="px-5 py-2.5 min-h-[44px] rounded-lg border border-white/15 text-edge/70 hover:text-edge text-sm"
               >
                 Cancel
               </button>
-              <a
+              <Link
                 href="/dashboard/orate"
-                className="px-5 py-2 rounded-lg bg-red-500/20 border border-red-500/30 text-red-400 text-sm"
+                className="inline-flex items-center px-5 py-2.5 min-h-[44px] rounded-lg bg-red-500/20 border border-red-500/30 text-red-400 text-sm"
               >
                 Yes, Exit
-              </a>
+              </Link>
             </div>
           </div>
         </div>
@@ -565,10 +598,10 @@ export default function OratePracticeSession() {
           if (voice.isRecording) {
             setShowExitConfirm(true);
           } else {
-            window.location.href = '/dashboard/orate';
+            router.push("/dashboard/orate");
           }
         }}
-        className="inline-flex items-center gap-2 text-edge text-sm hover:text-clean transition-colors mb-8"
+        className="inline-flex items-center gap-2 min-h-[44px] py-2 text-edge text-sm hover:text-clean transition-colors mb-6"
       >
         <ArrowLeft size={14} /> Back to Development
       </button>
@@ -663,12 +696,12 @@ export default function OratePracticeSession() {
             <label className="block text-edge/70 text-xs font-semibold uppercase tracking-wider mb-2">
               Target Duration
             </label>
-            <div className="flex gap-2">
+            <div className="grid grid-cols-2 sm:flex gap-2">
               {targetDurations.map((d) => (
                 <button
                   key={d.value}
                   onClick={() => setTargetDuration(d.value)}
-                  className={`flex-1 py-2.5 rounded-xl border text-xs font-semibold transition-all ${
+                  className={`flex-1 py-2.5 px-2 min-h-[44px] rounded-xl border text-xs font-semibold transition-all ${
                     targetDuration === d.value
                       ? "bg-edge/10 border-edge/40 text-clean"
                       : "bg-chamber/40 border-edge/10 text-edge hover:border-edge/20"
@@ -706,6 +739,7 @@ export default function OratePracticeSession() {
             topic: topic || selectedDrill.topicPlaceholder,
             targetAudience: targetAudience || "General Audience",
             targetDurationSeconds: targetDuration,
+            intakeContext: intakeContext ?? undefined,
           }}
           onExit={() => setPhase("setup")}
           onAnalysisComplete={(results) => {
@@ -725,6 +759,7 @@ export default function OratePracticeSession() {
               structureAnalysis: results.structureAnalysis ?? "",
               pacingNote: results.pacingNote ?? "",
               fillerNote: results.fillerNote,
+              transcript: results.transcript,
             });
             setPhase("results");
           }}
@@ -924,9 +959,9 @@ export default function OratePracticeSession() {
                   )}
                 </div>
                 <p className="text-clean text-sm leading-relaxed whitespace-pre-wrap">
-                  {escapeHtml(voice.transcript)}
+                  {voice.transcript}
                   {voice.interimTranscript && (
-                    <span className="text-edge/50 italic">{escapeHtml(voice.interimTranscript)}</span>
+                    <span className="text-edge/50 italic">{voice.interimTranscript}</span>
                   )}
                   {!voice.transcript && !voice.interimTranscript && (
                     <span className="text-edge/30 italic">Your speech will appear here as you speak…</span>
@@ -1024,10 +1059,10 @@ export default function OratePracticeSession() {
             structureAnalysis: analysisResult.structureAnalysis,
             pacingNote: analysisResult.pacingNote,
             fillerNote: analysisResult.fillerNote,
-            transcript: voice.transcript,
+            transcript: analysisResult.transcript || voice.transcript,
           }}
           onPracticeAgain={startNewPractice}
-          onBackToDashboard={resetSession}
+          onBackToDashboard={() => router.push("/dashboard")}
         />
       )}
     </div>

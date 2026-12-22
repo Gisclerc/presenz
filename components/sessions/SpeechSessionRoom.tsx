@@ -10,6 +10,8 @@ import {
   Send,
   FileText,
   AlertTriangle,
+  AlertCircle,
+  Loader2,
 } from "lucide-react";
 import WaveformVisualizer, { WaveformState } from "./WaveformVisualizer";
 import { useSpeechSession } from "./useSpeechSession";
@@ -50,13 +52,23 @@ export interface SpeechSessionRoomProps {
 // ---------------------------------------------------------------------------
 
 /** Pill badge in the top bar */
-function TopBarBadge({ label, value }: { label: string; value: string }) {
+function TopBarBadge({
+  label,
+  value,
+  valueClassName = "",
+}: {
+  label: string;
+  value: string;
+  valueClassName?: string;
+}) {
   return (
-    <div className="flex items-center gap-1.5 bg-white/5 border border-white/10 rounded-full px-3 py-1">
-      <span className="text-edge/60 text-xs uppercase tracking-widest font-medium">
+    <div className="flex items-center gap-1.5 bg-white/5 border border-white/10 rounded-full px-3 py-1 min-w-0">
+      <span className="text-edge/60 text-xs uppercase tracking-widest font-medium flex-shrink-0">
         {label}
       </span>
-      <span className="text-edge text-xs font-semibold">{value}</span>
+      <span className={`text-edge text-xs font-semibold ${valueClassName}`} title={value}>
+        {value}
+      </span>
     </div>
   );
 }
@@ -68,7 +80,7 @@ function ElapsedTimer({ seconds }: { seconds: number }) {
   return (
     <div className="flex items-center gap-1.5 text-edge/70">
       <Clock size={14} className="text-edge/50" />
-      <span className="font-mono text-sm tracking-wider">
+      <span className="font-mono text-sm tracking-wider tabular-nums">
         {mm}:{ss}
       </span>
     </div>
@@ -103,44 +115,65 @@ export default function SpeechSessionRoom({
 }: SpeechSessionRoomProps) {
   const session = useSpeechSession();
 
-  // BUG-005: Exit confirmation state
+  // Exit confirmation state
   const [showExitConfirm, setShowExitConfirm] = useState(false);
 
   // Derive display state from hook
   const recordingState =
-    session.state === "recording" ? "recording" :
-    session.state === "paused" ? "stopped" : "idle";
+    session.isRecording
+      ? "recording"
+      : session.state === "paused"
+      ? "stopped"
+      : "idle";
 
   const waveformState: WaveformState =
-    session.state === "recording" ? "recording" :
-    session.state === "analyzing" ? "processing" : "idle";
+    session.isRecording
+      ? "recording"
+      : session.state === "analyzing" || session.isTranscribing
+      ? "processing"
+      : "idle";
 
   const transcript = session.transcript;
   const wordCount = session.wordCount;
   const wpm = session.estimatedWPM;
   const elapsedSeconds = session.durationSeconds;
   const isSubmitting = session.state === "analyzing";
+  const displayDrillLabel = speechConfig?.mode || drillTypeLabel(drillType);
 
   // Call setupComplete on mount to transition from idle → ready
   useEffect(() => {
     session.setupComplete();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // BUG-001: Watch session.results reactively — fire onAnalysisComplete when results arrive
+  // Watch session.results reactively — fire onAnalysisComplete when results arrive
   useEffect(() => {
-    if (session.results && session.state === 'results') {
+    if (session.results && session.state === "results") {
       onAnalysisComplete?.(session.results);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.results, session.state]);
 
-  // BUG-004: Over-target detection
+  // Over-target detection
   const isOverTarget =
     targetDurationSeconds !== undefined &&
     elapsedSeconds > targetDurationSeconds &&
     elapsedSeconds > 0 &&
-    session.state === 'recording';
+    session.isRecording;
+
+  const canReset =
+    (recordingState !== "idle" ||
+      transcript.trim().length > 0 ||
+      elapsedSeconds > 0 ||
+      Boolean(session.error)) &&
+    !isSubmitting &&
+    !session.isTranscribing;
+
+  const canSubmit =
+    transcript.trim().length > 0 &&
+    !isSubmitting &&
+    !isProcessing &&
+    !session.isTranscribing;
 
   // -------------------------------------------------------------------------
   // Handlers
@@ -166,14 +199,12 @@ export default function SpeechSessionRoom({
       mode: drillType,
       topic,
     };
-    // BUG-001: Removed synchronous session.results check here.
-    // Results are watched reactively via useEffect above.
     await session.submitForAnalysis(config);
   }
 
-  // BUG-005: Guarded exit handler
+  // Guarded exit handler
   function handleExit() {
-    if (session.state === 'recording') {
+    if (session.isRecording) {
       setShowExitConfirm(true);
     } else {
       onExit();
@@ -185,9 +216,8 @@ export default function SpeechSessionRoom({
   // -------------------------------------------------------------------------
 
   return (
-    <div className="min-h-screen w-full bg-obsidian flex flex-col overflow-hidden">
-
-      {/* BUG-005: Exit confirmation dialog */}
+    <div className="w-full rounded-2xl border border-edge/15 bg-obsidian flex flex-col overflow-hidden">
+      {/* Exit confirmation dialog */}
       {showExitConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
           <div className="bg-[#141416] border border-white/10 rounded-2xl p-6 max-w-sm mx-4 text-center">
@@ -195,14 +225,19 @@ export default function SpeechSessionRoom({
             <p className="text-edge/60 text-sm mb-6">Your current session will be lost.</p>
             <div className="flex gap-3 justify-center">
               <button
+                type="button"
                 onClick={() => setShowExitConfirm(false)}
-                className="px-5 py-2 rounded-lg border border-white/15 text-edge/70 hover:text-edge text-sm"
+                className="px-5 py-2.5 min-h-[44px] rounded-lg border border-white/15 text-edge/70 hover:text-edge text-sm"
               >
                 Cancel
               </button>
               <button
-                onClick={() => { setShowExitConfirm(false); onExit(); }}
-                className="px-5 py-2 rounded-lg bg-red-500/20 border border-red-500/30 text-red-400 text-sm"
+                type="button"
+                onClick={() => {
+                  setShowExitConfirm(false);
+                  onExit();
+                }}
+                className="px-5 py-2.5 min-h-[44px] rounded-lg bg-flag/20 border border-flag/30 text-flag text-sm"
               >
                 Yes, Exit
               </button>
@@ -212,41 +247,68 @@ export default function SpeechSessionRoom({
       )}
 
       {/* ── TOP BAR ─────────────────────────────────────────────────────── */}
-      <header className="flex-shrink-0 flex items-center justify-between px-6 py-4 border-b border-white/8">
-        {/* Left: drill type + topic */}
-        <div className="flex items-center gap-3">
-          <TopBarBadge label="Drill" value={drillTypeLabel(drillType)} />
-          <TopBarBadge label="Topic" value={topic} />
+      <header className="flex-shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-3.5 border-b border-white/8">
+        {/* Left: drill type + truncated topic */}
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <TopBarBadge label="Drill" value={displayDrillLabel} />
+          <TopBarBadge
+            label="Topic"
+            value={topic}
+            valueClassName="max-w-[140px] sm:max-w-[240px] truncate"
+          />
         </div>
 
-        {/* Center: elapsed timer */}
-        <div className="absolute left-1/2 -translate-x-1/2">
+        {/* Right: elapsed timer + exit */}
+        <div className="flex items-center gap-2 sm:gap-3 ml-auto">
           <ElapsedTimer seconds={elapsedSeconds} />
+          <button
+            type="button"
+            onClick={handleExit}
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-edge/50 hover:text-edge hover:bg-white/5 transition-colors"
+            aria-label="Exit session"
+          >
+            <X size={20} />
+          </button>
         </div>
-
-        {/* Right: exit */}
-        <button
-          onClick={handleExit}
-          className="p-2 rounded-lg text-edge/50 hover:text-edge hover:bg-white/5 transition-colors"
-          aria-label="Exit session"
-        >
-          <X size={20} />
-        </button>
       </header>
 
-      {/* BUG-004: Over-target amber banner */}
+      {/* Over-target amber banner */}
       {isOverTarget && (
-        <div className="flex items-center justify-center gap-2 px-4 py-2.5 bg-amber-500/15 border-b border-amber-500/30">
-          <AlertTriangle size={14} className="text-amber-400 flex-shrink-0" />
-          <span className="text-amber-400 text-xs font-semibold">
+        <div className="flex items-center justify-center gap-2 px-4 py-2.5 bg-alert/15 border-b border-alert/30">
+          <AlertTriangle size={14} className="text-alert flex-shrink-0" />
+          <span className="text-alert text-xs font-semibold">
             Past your target duration — wrap up when ready
           </span>
         </div>
       )}
 
-      {/* ── MAIN CONTENT ────────────────────────────────────────────────── */}
-      <main className="flex-1 flex flex-col items-center justify-start overflow-y-auto py-8 px-6 gap-6">
+      {/* Visible dismissible error banner (zero silent mic/API failures) */}
+      {session.error && (
+        <div
+          role="alert"
+          className="mx-4 sm:mx-6 mt-4 flex items-start justify-between gap-3 rounded-xl bg-flag/10 border border-flag/25 px-4 py-3 text-flag"
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />
+            <p className="text-xs sm:text-sm leading-relaxed">{session.error}</p>
+          </div>
+          <button
+            type="button"
+            onClick={session.clearError}
+            aria-label="Dismiss error"
+            className="min-w-[32px] min-h-[32px] flex items-center justify-center rounded-md text-flag/70 hover:text-flag hover:bg-flag/10 transition-colors flex-shrink-0"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
 
+      {/* ── WORKSPACE CONTENT (no nested <main>) ────────────────────────── */}
+      <div
+        role="region"
+        aria-label="Speech practice workspace"
+        className="flex-1 flex flex-col items-center justify-start py-6 px-4 sm:px-6 gap-5"
+      >
         {/* ── DRILL CONTEXT PANEL ─────────────────────────────────────── */}
         <section className="w-full max-w-2xl">
           <div className="rounded-xl border border-edge/20 bg-white/4 p-5">
@@ -262,14 +324,21 @@ export default function SpeechSessionRoom({
 
         {/* ── WAVEFORM DISPLAY ZONE ───────────────────────────────────── */}
         <section className="w-full max-w-2xl flex flex-col items-center">
-          <div className="w-full rounded-xl border border-white/8 bg-chamber flex flex-col items-center justify-center py-8 px-6 gap-4">
-            {/* Recording state label */}
-            <span className="text-xs uppercase tracking-widest font-medium text-edge/40">
-              {recordingState === "idle"
-                ? "Ready to record"
-                : recordingState === "recording"
-                ? "Recording…"
-                : "Recording stopped"}
+          <div className="w-full rounded-xl border border-white/8 bg-chamber flex flex-col items-center justify-center py-7 px-5 gap-4">
+            {/* Recording / transcribing state label */}
+            <span className="inline-flex items-center gap-2 text-xs uppercase tracking-widest font-medium text-edge/50">
+              {session.isTranscribing ? (
+                <>
+                  <Loader2 size={13} className="animate-spin text-signal" />
+                  <span className="text-signal">Transcribing audio…</span>
+                </>
+              ) : recordingState === "idle" ? (
+                "Ready to record"
+              ) : recordingState === "recording" ? (
+                "Recording…"
+              ) : (
+                "Recording stopped"
+              )}
             </span>
 
             {/* WaveformVisualizer slot */}
@@ -303,79 +372,100 @@ export default function SpeechSessionRoom({
           </div>
         </section>
 
-        {/* ── TRANSCRIPT AREA ─────────────────────────────────────────── */}
+        {/* ── EDITABLE LIVE TRANSCRIPT AREA ───────────────────────────── */}
         <section className="w-full max-w-2xl">
           <div className="rounded-xl border border-white/8 bg-chamber overflow-hidden">
-            <div className="flex items-center gap-2 px-4 py-3 border-b border-white/8">
-              <Mic size={13} className="text-edge/50" />
-              <span className="text-edge/50 text-xs uppercase tracking-widest font-medium">
-                Live Transcript
-              </span>
-            </div>
-            <div className="h-40 overflow-y-auto p-4">
-              {transcript ? (
-                <p className="text-edge/80 text-sm leading-relaxed">
-                  {transcript}
-                  {recordingState === "recording" && (
-                    <span className="inline-block w-0.5 h-4 bg-edge/60 ml-1 animate-pulse align-middle" />
-                  )}
-                </p>
+            <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/8">
+              <div className="flex items-center gap-2">
+                <Mic size={13} className="text-edge/50" />
+                <span className="text-edge/50 text-xs uppercase tracking-widest font-medium">
+                  Live Transcript
+                </span>
+              </div>
+              {session.isTranscribing ? (
+                <span className="inline-flex items-center gap-1.5 text-xs text-signal font-medium">
+                  <Loader2 size={12} className="animate-spin" />
+                  Transcribing audio…
+                </span>
               ) : (
-                <p className="text-edge/25 text-sm italic">
-                  Your speech will appear here as you speak…
+                <span className="text-edge/35 text-xs">
+                  Speak or type directly
+                </span>
+              )}
+            </div>
+
+            <div className="p-3 sm:p-4">
+              <textarea
+                aria-label="Speech transcript"
+                value={transcript}
+                onChange={(e) => session.setTranscript(e.target.value)}
+                disabled={isSubmitting || session.isTranscribing}
+                rows={5}
+                placeholder="Tap Start Recording to speak, or type / paste your speech here…"
+                className="w-full min-h-[136px] resize-y bg-transparent text-clean placeholder:text-edge/30 text-sm leading-relaxed focus:outline-none disabled:opacity-60"
+              />
+              {recordingState === "recording" && session.interimTranscript && (
+                <p
+                  aria-live="polite"
+                  className="mt-2 pt-2 border-t border-white/8 text-xs text-edge/60 italic leading-relaxed"
+                >
+                  {session.interimTranscript}
+                  <span className="inline-block w-0.5 h-3.5 bg-edge/60 ml-1 animate-pulse align-middle" />
                 </p>
               )}
             </div>
           </div>
         </section>
-      </main>
+      </div>
 
-      {/* ── BOTTOM BAR ──────────────────────────────────────────────────── */}
-      <footer className="flex-shrink-0 flex items-center justify-center gap-4 px-6 py-5 border-t border-white/8">
-
-        {/* Reset */}
-        <button
-          onClick={handleReset}
-          disabled={recordingState === "idle" || isSubmitting}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-white/15 text-edge/60 hover:text-edge hover:border-edge/30 hover:bg-white/5 transition-colors disabled:opacity-30 disabled:cursor-not-allowed text-sm font-medium"
-        >
-          <RotateCcw size={15} />
-          Reset
-        </button>
-
-        {/* Start / Stop recording — primary CTA */}
+      {/* ── BOTTOM BAR (responsive, zero horizontal overflow at 375px) ──── */}
+      <footer className="flex-shrink-0 flex flex-wrap sm:flex-nowrap items-center justify-center gap-2.5 sm:gap-4 px-4 sm:px-6 py-4 border-t border-white/8">
+        {/* Start / Stop recording — primary CTA (first row full-width on mobile, center on sm+) */}
         {recordingState !== "recording" ? (
           <button
+            type="button"
             onClick={handleStartRecording}
-            disabled={isSubmitting}
-            className="flex items-center gap-3 px-8 py-3 rounded-xl bg-edge text-obsidian font-semibold text-base hover:bg-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed shadow-lg"
+            disabled={isSubmitting || session.isTranscribing}
+            className="order-1 w-full sm:w-auto sm:order-2 flex items-center justify-center gap-3 px-6 sm:px-8 py-3 min-h-[44px] rounded-xl bg-edge text-obsidian font-semibold text-sm sm:text-base hover:bg-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed shadow-lg"
           >
             <Mic size={18} />
-            {recordingState === "idle" ? "Start Recording" : "Resume"}
+            {session.isTranscribing
+              ? "Transcribing…"
+              : recordingState === "idle"
+              ? "Start Recording"
+              : "Resume"}
           </button>
         ) : (
           <button
+            type="button"
             onClick={handleStopRecording}
-            className="flex items-center gap-3 px-8 py-3 rounded-xl bg-flag text-white font-semibold text-base hover:bg-flag/80 transition-colors shadow-lg"
+            className="order-1 w-full sm:w-auto sm:order-2 flex items-center justify-center gap-3 px-6 sm:px-8 py-3 min-h-[44px] rounded-xl bg-flag text-white font-semibold text-sm sm:text-base hover:bg-flag/80 transition-colors shadow-lg"
           >
             <Square size={16} className="fill-white" />
             Stop
           </button>
         )}
 
+        {/* Reset */}
+        <button
+          type="button"
+          onClick={handleReset}
+          disabled={!canReset}
+          className="order-2 flex-1 sm:flex-none sm:order-1 flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 min-h-[44px] rounded-lg border border-white/15 text-edge/60 hover:text-edge hover:border-edge/30 hover:bg-white/5 transition-colors disabled:opacity-30 disabled:cursor-not-allowed text-xs sm:text-sm font-medium"
+        >
+          <RotateCcw size={15} />
+          Reset
+        </button>
+
         {/* Submit for Analysis */}
         <button
+          type="button"
           onClick={handleSubmit}
-          disabled={
-            recordingState !== "stopped" ||
-            !transcript.trim() ||
-            isSubmitting ||
-            isProcessing
-          }
-          className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-signal text-white font-semibold text-sm hover:bg-signal/80 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+          disabled={!canSubmit}
+          className="order-3 flex-1 sm:flex-none sm:order-3 flex items-center justify-center gap-2 px-3 sm:px-5 py-2.5 min-h-[44px] rounded-lg bg-signal text-white font-semibold text-xs sm:text-sm hover:bg-signal/80 transition-colors disabled:opacity-30 disabled:cursor-not-allowed whitespace-nowrap"
         >
           <Send size={15} />
-          {isSubmitting || isProcessing ? "Analysing…" : "Submit for Analysis"}
+          {isSubmitting || isProcessing ? "Analyzing…" : "Submit for Analysis"}
         </button>
       </footer>
     </div>

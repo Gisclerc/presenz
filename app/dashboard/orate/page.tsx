@@ -1,6 +1,6 @@
 import { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Mic, BarChart2, BookOpen, Target, TrendingUp, Flame } from "lucide-react";
+import { ArrowRight, Mic, BarChart2, BookOpen, Target, Flame } from "lucide-react";
 import IntakeGate from "@/components/intake/IntakeGate";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
@@ -63,9 +63,16 @@ async function getUserStats(userId: string): Promise<OrateStat> {
       [userId]
     );
     const data = result.rows[0];
+    const parsedAvg =
+      data?.avg_overall_score !== null && data?.avg_overall_score !== undefined
+        ? parseFloat(String(data.avg_overall_score))
+        : null;
     return {
       totalSessions: data?.total_sessions ?? 0,
-      avgScore: data?.avg_overall_score ? Math.round(data.avg_overall_score) : null,
+      avgScore:
+        parsedAvg !== null && Number.isFinite(parsedAvg)
+          ? Math.round(parsedAvg)
+          : null,
       streakDays: data?.current_streak_days ?? 0,
     };
   } catch {
@@ -188,7 +195,7 @@ export default async function OratePage() {
               ) : (
                 <Link
                   href={tool.href}
-                  className="inline-flex items-center gap-2 text-sm font-bold text-edge hover:text-clean transition-colors"
+                  className="inline-flex items-center gap-2 py-2 min-h-[44px] text-sm font-bold text-edge hover:text-clean transition-colors"
                 >
                   {tool.cta} <ArrowRight size={14} />
                 </Link>
