@@ -10,30 +10,30 @@ const apps = [
     name: "Recruitment",
     tagline: "LAND",
     description:
-      "AI-coached mock interviews. Resume intelligence. Job strategy. Get the offer.",
+      "AI mock interviews, resume intelligence, and paraverbal & body language coaching. Get the offer.",
     href: "/products/landit",
     colorHex: "#1A6EFF",
-    features: ["Mock interviews", "Resume analysis", "Job strategy"],
+    features: ["Mock interviews & presence cues", "Resume analysis", "Job strategy"],
   },
   {
     id: "orate",
     name: "Development",
     tagline: "SPEAK",
     description:
-      "Real-time speech coaching. Filler word detection. Pace and presence. Own the room.",
+      "Real-time coaching on paraverbal tone, pace, filler words, and body language. Own the room.",
     href: "/products/orate",
     colorHex: "#C8C8C8",
-    features: ["Filler word detection", "Pacing analysis", "Presence scoring"],
+    features: ["Paraverbal tone & pacing", "Body language & eye contact", "Filler word detection"],
   },
   {
     id: "c3st",
     name: "Learning",
     tagline: "PERFORM",
     description:
-      "Pressure simulation. Cognitive stress tests. High-stakes scenarios. Perform when it counts.",
+      "High-stakes pressure scenarios tracking decisions, composure, and nonverbal cues under fire.",
     href: "/products/learning",
     colorHex: "#22C55E",
-    features: ["Scenario simulation", "Pressure testing", "Decision analysis"],
+    features: ["Scenario simulation", "Composure & body language", "Decision analysis"],
   },
 ];
 

@@ -8,7 +8,7 @@ import { ArrowRight, Sparkles } from "lucide-react";
 export const metadata: Metadata = {
   title: "Learning — Pressure exposes everything. Train for it first.",
   description:
-    "Learning — Pressure simulation for your most important moments. High-stakes AI scenarios for interviews, presentations, and critical communication. Included free during Beta.",
+    "Learning — High-stakes pressure simulations that score your decisions, composure, paraverbal tone, and body language under stress. Included free during Beta.",
 };
 
 const scenarios = [
@@ -84,8 +84,8 @@ export default function C3STPage() {
             </h1>
             <p className="text-edge text-xl mb-6 max-w-xl">
               Learning puts you under pressure before your most critical moments.
-              AI-generated scenarios, cognitive stress tests, and real-time
-              performance analysis — so the real thing feels like a rehearsal.
+              High-stakes scenarios that test your decisions, paraverbal tone, and
+              body language under stress — so the real thing feels like a rehearsal.
             </p>
 
             {/* Free Beta badge */}
@@ -131,8 +131,8 @@ export default function C3STPage() {
               Cognitive, Communication & Critical Situation Training
             </h3>
             <p className="text-edge text-sm">
-              Built for the three things high-stakes moments demand: a clear mind,
-              sharp words, and performance under pressure.
+              Built for what high-stakes moments demand: clear decisions, steady
+              paraverbal control, and composed body language when the pressure spikes.
             </p>
           </div>
         </div>

@@ -22,22 +22,22 @@ const steps = [
     number: "02",
     title: "Choose your training module",
     description:
-      "Recruitment for career interviews and resume work. Development for speech and delivery coaching. Learning for pressure simulation and high-stakes decision-making.",
+      "Recruitment for interviews and resume strategy. Development for speech, paraverbal, and body language mastery. Learning for composure and decisions under pressure.",
     subDetail: "Recruitment · Development · Learning",
   },
   {
     number: "03",
     title: "Train with your AI coach",
     description:
-      "Practice your interview answers, speeches, or scenarios. Your AI coach listens, analyzes, and delivers specific feedback — not generic tips.",
-    subDetail: "Real-time analysis · Voice feedback · Session recording",
+      "Practice your interview answers, speeches, or high-pressure scenarios. Your AI coach evaluates what you say alongside your paraverbal delivery and body language — no generic tips.",
+    subDetail: "Verbal & paraverbal analysis · Body language cues · Session playback",
   },
   {
     number: "04",
     title: "Review your session report",
     description:
-      "After every session, get a full breakdown: what you did well, what to fix, and exactly how to improve. Every metric tracked over time.",
-    subDetail: "Filler word count · Pacing · STAR method compliance · Readiness score",
+      "After every session, get a clear breakdown of your content, vocal delivery, and nonverbal presence — what landed, what slipped, and how to sharpen it.",
+    subDetail: "Paraverbal pacing & tone · Body language & eye contact · Filler words · Readiness score",
   },
   {
     number: "05",

@@ -10,8 +10,8 @@ const steps = [
     number: "02",
     title: "Train with AI",
     description:
-      "Practice out loud. Get real feedback. Repeat until sharp. Your AI coach tracks every rep.",
-    detail: "Speech analysis · Scenario simulation · Mock interviews.",
+      "Practice out loud on mic or camera. Get real feedback on your words, paraverbal delivery, and body language.",
+    detail: "Verbal · Paraverbal · Body language feedback.",
   },
   {
     number: "03",

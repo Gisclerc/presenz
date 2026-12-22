@@ -1,14 +1,12 @@
 "use client";
 
-import Image from "next/image";
-
 const pillars = [
   {
     id: "interview",
     name: "Recruitment",
     appName: "Recruitment",
     appTagline: "LAND",
-    description: "AI-coached mock interviews. Answer sharp. Land the offer.",
+    description: "AI mock interviews scoring your answers, paraverbal delivery, and body language.",
     colorHex: "#1A6EFF",
   },
   {
@@ -16,7 +14,7 @@ const pillars = [
     name: "Learning",
     appName: "Learning",
     appTagline: "PERFORM",
-    description: "High-pressure simulations. Perform when it counts.",
+    description: "High-pressure simulations testing decisions, composure, tone, and body language.",
     colorHex: "#22C55E",
   },
   {
@@ -24,7 +22,7 @@ const pillars = [
     name: "Development",
     appName: "Development",
     appTagline: "SPEAK",
-    description: "Real-time speech coaching. Own every room.",
+    description: "Real-time coaching on speech delivery, paraverbal tone, and body language.",
     colorHex: "#C8C8C8",
   },
 ];
@@ -83,7 +81,7 @@ export function ThreePillarsSection() {
 
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section header */}
-        <div className="text-center mb-16">
+        <div className="text-center mb-12">
           {/* Eyebrow */}
           <span className="inline-block text-xs font-black tracking-widest uppercase text-signal mb-4 px-3 py-1 rounded-full border border-signal/20 bg-signal/8">
             What We Train
@@ -94,26 +92,6 @@ export function ThreePillarsSection() {
           <p className="text-edge text-lg max-w-lg mx-auto">
             Every skill that matters. One platform.
           </p>
-        </div>
-
-        {/* Hero image — unified 3 Pillars visual */}
-        <div className="relative w-full flex justify-center mb-12">
-          <div
-            className="relative rounded-2xl overflow-hidden"
-            style={{
-              background: "radial-gradient(ellipse at 50% 50%, rgba(26,110,255,0.08) 0%, transparent 70%)",
-            }}
-          >
-            <Image
-              src="/images/three-pillars.png"
-              alt="The 3 Pillars of Presenz — Recruitment, Learning, Development"
-              width={900}
-              height={500}
-              className="object-contain w-full max-w-3xl mx-auto"
-              unoptimized
-              priority
-            />
-          </div>
         </div>
 
         {/* Pillar label cards */}

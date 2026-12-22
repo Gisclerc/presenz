@@ -88,8 +88,8 @@ export default function AboutPage() {
           </h1>
 
           <p className="text-edge text-xl max-w-2xl mx-auto leading-relaxed">
-            Presenz exists because talent alone doesn't win rooms. Preparation
-            does. We're building the infrastructure that gives every ambitious
+            Presenz exists because talent alone doesn&apos;t win rooms. Preparation
+            does. We&apos;re building the infrastructure that gives every ambitious
             person the same shot as someone who had all the coaching in the world.
           </p>
         </div>
@@ -107,9 +107,9 @@ export default function AboutPage() {
                 The gap between potential and performance is trainable.
               </h2>
               <p className="text-edge leading-relaxed mb-4">
-                We've built three best-in-class tools — Recruitment for interview
-                readiness, Development for speech and delivery coaching, and Learning for
-                high-pressure decision-making — and unified them into one
+                We&apos;ve built three best-in-class tools — Recruitment for interview
+                readiness, Development for paraverbal and body language mastery, and
+                Learning for composure under pressure — and unified them into one
                 platform: Presenz.
               </p>
               <p className="text-edge leading-relaxed">
@@ -123,21 +123,21 @@ export default function AboutPage() {
                 {
                   app: "Recruitment",
                   tag: "GET THE JOB",
-                  desc: "AI interview coaching. Resume strategy. Job readiness.",
+                  desc: "AI mock interviews, paraverbal & body language feedback, resume strategy.",
                   color: "text-signal",
                   href: "/products/landit",
                 },
                 {
                   app: "Development",
                   tag: "OWN THE ROOM",
-                  desc: "Speech coaching. Eye contact. Delivery. Presence.",
+                  desc: "Speech coaching across paraverbal delivery, body language, and presence.",
                   color: "text-clean",
                   href: "/products/orate",
                 },
                 {
                   app: "Learning",
                   tag: "PERFORM UNDER PRESSURE",
-                  desc: "High-stakes simulation. Real-time pressure training.",
+                  desc: "High-stakes scenarios testing decisions, vocal tone, and body language.",
                   color: "text-cleared",
                   href: "/products/learning",
                 },
@@ -205,7 +205,7 @@ export default function AboutPage() {
             <h2 className="text-4xl sm:text-5xl font-black text-clean">
               Everyone who has a moment
               <br />
-              they can't afford to blow.
+              they can&apos;t afford to blow.
             </h2>
           </div>
 

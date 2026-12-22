@@ -8,15 +8,16 @@ import { ArrowRight } from "lucide-react";
 export const metadata: Metadata = {
   title: "Development — You know what to say. Now say it like you mean it.",
   description:
-    "AI-powered speech coaching. Real-time feedback on delivery, pace, filler words, and presence. Train your voice until the room is yours.",
+    "AI-powered speech coaching. Real-time feedback on delivery, paraverbal communication, body language, and presence. Train until the room is yours.",
 };
 
 const metrics = [
   "Filler word detection in real time",
-  "Pace and rhythm analysis (WPM)",
-  "Confidence scoring per session",
-  "Vocabulary diversity score",
+  "Pace, vocal tone, and paraverbal rhythm",
+  "Body language, eye contact, and posture cues",
   "Pause detection — strategic vs. hesitant",
+  "Confidence and presence scoring per session",
+  "Vocabulary diversity score",
   "Session-over-session trend tracking",
   "AI clarity rating after each session",
 ];
@@ -51,8 +52,8 @@ export default function OratePage() {
               <span className="text-edge">you mean it.</span>
             </h1>
             <p className="text-edge text-xl mb-10 max-w-xl">
-              AI-powered speech coaching. Real-time feedback on delivery, pace,
-              filler words, and presence. Train your voice until the room is yours.
+              AI-powered speech coaching. Real-time feedback on paraverbal communication,
+              body language, pace, and filler words — until the room is yours.
             </p>
             <div className="flex flex-col sm:flex-row gap-4">
               <AuthAwareLink
@@ -113,9 +114,9 @@ export default function OratePage() {
                 <span className="text-edge">Your delivery is.</span>
               </h2>
               <p className="text-edge text-base mb-6 leading-relaxed">
-                Presenz Development listens to how you speak — not just what you say. It catches
-                the fillers, the pace drops, the hesitation. Then it tells you
-                exactly what to fix and how.
+                Presenz Development evaluates how you show up — not just what you say. It tracks
+                paraverbal cues like vocal tone, pace, and fillers alongside body language like
+                eye contact and posture, then tells you exactly what to fix.
               </p>
             </div>
             <div>

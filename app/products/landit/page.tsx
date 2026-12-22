@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     absolute: "Recruitment — The interview is in 48 hours. | Presenz",
   },
   description:
-    "AI-coached mock interviews. Resume intelligence. Cover letters and salary research. Everything you need to land the offer. Powered by Presenz.",
+    "AI-coached mock interviews with paraverbal delivery and body language feedback. Resume intelligence, cover letters, and salary research. Powered by Presenz.",
 };
 
 const features = [
@@ -18,7 +18,7 @@ const features = [
     icon: Target,
     title: "Mock Interviews",
     description:
-      "AI plays the interviewer. You get real feedback after every answer. Practice until it's sharp.",
+      "AI plays the interviewer and scores your answers, paraverbal tone, and body language after every rep.",
     color: "#1A6EFF",
   },
   {
@@ -67,8 +67,8 @@ export default function LandItPage() {
               <span className="text-signal">Recruitment.</span>
             </h1>
             <p className="text-edge text-xl mb-10 max-w-xl">
-              AI-coached mock interviews. Resume intelligence. Cover letters &amp; salary research.
-              Everything you need to land the offer.
+              AI-coached mock interviews that sharpen your answers, paraverbal delivery,
+              and body language — plus resume intelligence, cover letters, and salary research.
             </p>
             <div className="flex flex-col sm:flex-row gap-4">
               <AuthAwareLink
@@ -148,7 +148,7 @@ export default function LandItPage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {[
               { step: "1", title: "Pick your role", desc: "Tell Recruitment the job, company, and industry. It customizes everything." },
-              { step: "2", title: "Practice your answers", desc: "AI plays interviewer. Ask you real questions. Judge your answers with data." },
+              { step: "2", title: "Practice your answers", desc: "AI plays interviewer — scoring what you say alongside your paraverbal delivery and body language." },
               { step: "3", title: "Review and repeat", desc: "Full feedback after each answer. Fix it. Say it again. Walk in ready." },
             ].map((s) => (
               <div key={s.step} className="p-6 rounded-xl bg-chamber/60 border border-signal/10">
