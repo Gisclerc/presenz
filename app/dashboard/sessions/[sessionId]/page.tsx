@@ -9,6 +9,8 @@ import {
   ConsolidatedSummarySection,
   type ConsolidatedInterviewSummary,
 } from "@/components/sessions/InterviewResultsLayout";
+import SessionVisualReview from "@/components/sessions/SessionVisualReview";
+import type { NonverbalAnalysisResult } from "@/lib/nonverbal-brain";
 
 export const dynamic = "force-dynamic";
 
@@ -207,6 +209,14 @@ export default async function SessionReviewPage({
 
   const characterName = getCharacterName(sessionData.metadata);
   const moduleLabel = getModuleLabel(sessionData.module);
+  const rawNonverbal = sessionData.metadata?.nonverbalAnalysis;
+  const nonverbalAnalysis: NonverbalAnalysisResult | null =
+    rawNonverbal &&
+    typeof rawNonverbal === "object" &&
+    typeof (rawNonverbal as { overallScore?: unknown }).overallScore === "number" &&
+    (rawNonverbal as { subscores?: unknown }).subscores
+      ? (rawNonverbal as NonverbalAnalysisResult)
+      : null;
   const turnLabel = sessionData.turnCount === 1 ? "turn" : "turns";
   const statusBadgeColor =
     sessionData.status === "completed"
@@ -305,6 +315,15 @@ export default async function SessionReviewPage({
               />
             </div>
           )}
+
+        {/* Nonverbal Body-Language Report & Device-Local Replay */}
+        <div className="mb-8">
+          <SessionVisualReview
+            sessionId={sessionData.id}
+            nonverbalAnalysis={nonverbalAnalysis}
+            playbackTitle="Session Recording Replay"
+          />
+        </div>
 
         {/* Conversation Transcript */}
         <div className="p-5 sm:p-6 rounded-xl bg-chamber/60 border border-edge/10">

@@ -17,7 +17,10 @@ import {
 // InterviewSessionRoom import removed — dead code (Sprint R1 R04)
 // InterviewSessionRoomWrapper was dead: no render path routed to it.
 // InterviewSessionActive is the active session component.
-import InterviewSessionActive from "@/components/sessions/InterviewSessionActive";
+import InterviewSessionActive, {
+  type InterviewVisualPayload,
+} from "@/components/sessions/InterviewSessionActive";
+import CameraOptInControl from "@/components/sessions/CameraOptInControl";
 import type { QuestionRecord as HookQuestionRecord } from "@/components/sessions/useInterviewSession";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -177,6 +180,7 @@ export default function InterviewPrepPage() {
   const [selectedRole, setSelectedRole] = useState("");
   const [selectedType, setSelectedType] = useState<"behavioral" | "technical" | "situational" | "">("behavioral");
   const [jobTitle, setJobTitle] = useState("");
+  const [cameraOptIn, setCameraOptIn] = useState(false);
 
   const isAcademic = interviewMode === "academic";
   const activeDropdownOptions = isAcademic ? academicInstitutions : industries;
@@ -329,7 +333,15 @@ export default function InterviewPrepPage() {
 
   // ─── Handle session complete (called by InterviewSessionActive on finish) ──────
   const handleSessionComplete = useCallback(
-    (summary?: { totalQuestions?: number; averageScore?: number; duration?: number; records?: HookQuestionRecord[]; sessionId?: string | null }) => {
+    (summary?: {
+      totalQuestions?: number;
+      averageScore?: number;
+      duration?: number;
+      records?: HookQuestionRecord[];
+      sessionId?: string | null;
+      playbackSessionId?: string | null;
+      visualPayload?: InterviewVisualPayload;
+    }) => {
       const records = summary?.records ?? [];
       const resultsData = {
         jobTitle: effectiveJobTitle,
@@ -339,8 +351,21 @@ export default function InterviewPrepPage() {
         intakeContext: intakeContext ?? undefined,
         records,
         sessionId: summary?.sessionId ?? null,
+        playbackSessionId: summary?.playbackSessionId ?? summary?.sessionId ?? null,
+        visualPayload: summary?.visualPayload?.hasVisualData ? summary.visualPayload : undefined,
       };
-      sessionStorage.setItem("presenz_interview_results", JSON.stringify(resultsData));
+      try {
+        sessionStorage.setItem("presenz_interview_results", JSON.stringify(resultsData));
+      } catch {
+        // Fallback without raw keyframes if sessionStorage quota is tight
+        const leanData = {
+          ...resultsData,
+          visualPayload: resultsData.visualPayload
+            ? { ...resultsData.visualPayload, keyframes: [] }
+            : undefined,
+        };
+        sessionStorage.setItem("presenz_interview_results", JSON.stringify(leanData));
+      }
       router.push("/dashboard/landit/interview/results");
     },
     [effectiveJobTitle, effectiveIndustry, selectedRole, selectedType, intakeContext, router]
@@ -364,10 +389,11 @@ export default function InterviewPrepPage() {
           interviewType: (selectedType || "behavioral") as "behavioral" | "technical" | "situational",
           totalQuestions: TOTAL_QUESTIONS,
         }}
+        cameraOptIn={cameraOptIn}
         intakeContext={intakeContext}  // Sprint R1: wire intake context for personalized questions
         onExit={handleExit}
         onComplete={handleSessionComplete}
-        onEndEarly={(records, sessionId) => {
+        onEndEarly={(records, sessionId, extra) => {
           if (records.length === 0) {
             handleExit();
             return;
@@ -380,8 +406,20 @@ export default function InterviewPrepPage() {
             intakeContext: intakeContext ?? undefined,
             records,
             sessionId: sessionId ?? null,
+            playbackSessionId: extra?.playbackSessionId ?? sessionId ?? null,
+            visualPayload: extra?.visualPayload?.hasVisualData ? extra.visualPayload : undefined,
           };
-          sessionStorage.setItem("presenz_interview_results", JSON.stringify(resultsData));
+          try {
+            sessionStorage.setItem("presenz_interview_results", JSON.stringify(resultsData));
+          } catch {
+            const leanData = {
+              ...resultsData,
+              visualPayload: resultsData.visualPayload
+                ? { ...resultsData.visualPayload, keyframes: [] }
+                : undefined,
+            };
+            sessionStorage.setItem("presenz_interview_results", JSON.stringify(leanData));
+          }
           router.push("/dashboard/landit/interview/results");
         }}
       />
@@ -613,6 +651,13 @@ export default function InterviewPrepPage() {
             </div>
           </div>
         )}
+
+        {/* Optional Camera Body-Language Analysis (OFF by default) */}
+        <CameraOptInControl
+          enabled={cameraOptIn}
+          onChange={setCameraOptIn}
+          forceCloseModal={pageState !== "setup"}
+        />
 
         {/* CTA */}
         <div className="pt-2">

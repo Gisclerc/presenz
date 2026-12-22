@@ -11,7 +11,12 @@ import {
   Loader2,
 } from "lucide-react";
 import SpeechResultsLayout from "@/components/sessions/SpeechResultsLayout";
-import SpeechSessionRoom, { DrillType } from "@/components/sessions/SpeechSessionRoom";
+import SpeechSessionRoom, {
+  DrillType,
+  type SpeechVisualSubmissionPayload,
+} from "@/components/sessions/SpeechSessionRoom";
+import CameraOptInControl from "@/components/sessions/CameraOptInControl";
+import type { NonverbalAnalysisResult } from "@/lib/nonverbal-brain";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -226,12 +231,20 @@ export default function OratePracticeSession() {
   const [topic, setTopic] = useState("");
   const [targetAudience, setTargetAudience] = useState("");
   const [targetDuration, setTargetDuration] = useState(120);
+  const [cameraOptIn, setCameraOptIn] = useState(false);
 
   // ─── Analysis state ──────────────────────────────────────────────────────
   const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
+  const [nonverbalAnalysis, setNonverbalAnalysis] =
+    useState<NonverbalAnalysisResult | null>(null);
+  const [nonverbalLoading, setNonverbalLoading] = useState(false);
+  const [playbackSessionId, setPlaybackSessionId] = useState<string | null>(null);
 
   const startNewPractice = () => {
     setAnalysisResult(null);
+    setNonverbalAnalysis(null);
+    setNonverbalLoading(false);
+    setPlaybackSessionId(null);
     setPhase("session");
   };
 
@@ -376,6 +389,13 @@ export default function OratePracticeSession() {
             </div>
           </div>
 
+          {/* Optional Camera Body-Language Analysis (OFF by default) */}
+          <CameraOptInControl
+            enabled={cameraOptIn}
+            onChange={setCameraOptIn}
+            forceCloseModal={phase !== "setup"}
+          />
+
           {/* CTA */}
           <button
             type="button"
@@ -401,8 +421,9 @@ export default function OratePracticeSession() {
             targetDurationSeconds: targetDuration,
             intakeContext: intakeContext ?? undefined,
           }}
+          cameraOptIn={cameraOptIn}
           onExit={() => setPhase("setup")}
-          onAnalysisComplete={(results) => {
+          onAnalysisComplete={(results, visualPayload?: SpeechVisualSubmissionPayload) => {
             setAnalysisResult({
               sessionId: results.sessionId,
               wordCount: results.wordCount,
@@ -421,7 +442,38 @@ export default function OratePracticeSession() {
               fillerNote: results.fillerNote,
               transcript: results.transcript,
             });
+            setPlaybackSessionId(
+              visualPayload?.playbackSessionId ?? results.sessionId ?? null
+            );
+            setNonverbalAnalysis(null);
             setPhase("results");
+
+            if (visualPayload?.hasVisualData) {
+              setNonverbalLoading(true);
+              fetch("/api/visual/analyze", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  module: "orate",
+                  sessionId: results.sessionId,
+                  topicOrRole: `${selectedDrill.label}: ${topic || selectedDrill.topicPlaceholder}`,
+                  transcript: results.transcript,
+                  durationSeconds: results.durationSeconds,
+                  wpm: results.wpm,
+                  fillerCount: results.fillerCount,
+                  telemetry: visualPayload.telemetry,
+                  keyframes: visualPayload.keyframes,
+                }),
+              })
+                .then((res) => (res.ok ? res.json() : null))
+                .then((json) => {
+                  if (json?.analysis) {
+                    setNonverbalAnalysis(json.analysis as NonverbalAnalysisResult);
+                  }
+                })
+                .catch(() => {})
+                .finally(() => setNonverbalLoading(false));
+            }
           }}
         />
       )}
@@ -446,6 +498,9 @@ export default function OratePracticeSession() {
             fillerNote: analysisResult.fillerNote,
             transcript: analysisResult.transcript,
           }}
+          nonverbalAnalysis={nonverbalAnalysis}
+          nonverbalLoading={nonverbalLoading}
+          playbackSessionId={playbackSessionId}
           onPracticeAgain={startNewPractice}
           onBackToDashboard={() => router.push("/dashboard")}
         />

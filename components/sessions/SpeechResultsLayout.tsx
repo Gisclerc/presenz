@@ -22,6 +22,8 @@ import {
   VolumeX,
   FileText,
 } from "lucide-react";
+import type { NonverbalAnalysisResult } from "@/lib/nonverbal-brain";
+import SessionVisualReview from "./SessionVisualReview";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -48,6 +50,9 @@ export interface SpeechAnalysisResult {
 
 export interface SpeechResultsLayoutProps {
   results: Partial<SpeechAnalysisResult> | null | undefined;
+  nonverbalAnalysis?: NonverbalAnalysisResult | null;
+  nonverbalLoading?: boolean;
+  playbackSessionId?: string | null;
   onPracticeAgain?: () => void;
   onBackToDashboard?: () => void;
 }
@@ -209,6 +214,9 @@ function CoachingCard({
 
 export default function SpeechResultsLayout({
   results,
+  nonverbalAnalysis = null,
+  nonverbalLoading = false,
+  playbackSessionId = null,
   onPracticeAgain,
   onBackToDashboard,
 }: SpeechResultsLayoutProps) {
@@ -352,6 +360,14 @@ export default function SpeechResultsLayout({
             />
           </div>
         </section>
+
+        {/* ── VISUAL & LOCAL PLAYBACK REVIEW (Opt-in camera / audio replay) ── */}
+        <SessionVisualReview
+          sessionId={playbackSessionId ?? results?.sessionId ?? null}
+          nonverbalAnalysis={nonverbalAnalysis}
+          analysisLoading={nonverbalLoading}
+          playbackTitle="Development Drill Replay"
+        />
 
         {/* ── ROW 2: FILLER WORDS ───────────────────────────────────────── */}
         <section className="flex flex-col gap-3">

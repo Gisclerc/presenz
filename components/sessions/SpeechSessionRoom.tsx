@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   X,
   Clock,
@@ -16,6 +16,16 @@ import {
 import WaveformVisualizer, { WaveformState } from "./WaveformVisualizer";
 import { useSpeechSession } from "./useSpeechSession";
 import type { SpeechConfig, SpeechAnalysisResult } from "./useSpeechSession";
+import { useVisualPresence } from "@/hooks/useVisualPresence";
+import { CameraMonitoringBadge } from "./CameraOptInControl";
+import {
+  deleteSessionRecordings,
+  reassignSessionRecordings,
+} from "@/lib/local-recordings";
+import type {
+  VisualKeyframePayload,
+  VisualTelemetrySummary,
+} from "@/lib/nonverbal-brain";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -28,6 +38,13 @@ export type DrillType =
   | "pitch"
   | "presentation";
 
+export interface SpeechVisualSubmissionPayload {
+  telemetry: VisualTelemetrySummary | null;
+  keyframes: VisualKeyframePayload[];
+  hasVisualData: boolean;
+  playbackSessionId: string;
+}
+
 export interface SpeechSessionRoomProps {
   /** Type of speech drill */
   drillType: DrillType;
@@ -37,10 +54,15 @@ export interface SpeechSessionRoomProps {
   scenario: string;
   /** Optional speech config passed to submitForAnalysis */
   speechConfig?: SpeechConfig;
+  /** Opt-in visual body-language analysis (OFF by default) */
+  cameraOptIn?: boolean;
   /** Called when the user clicks the exit (×) button */
   onExit: () => void;
   /** Called when analysis completes successfully */
-  onAnalysisComplete?: (results: SpeechAnalysisResult) => void;
+  onAnalysisComplete?: (
+    results: SpeechAnalysisResult,
+    visualPayload?: SpeechVisualSubmissionPayload
+  ) => void;
   /** Whether analysis is currently being processed */
   isProcessing?: boolean;
   /** Target duration in seconds for over-target alert */
@@ -108,12 +130,23 @@ export default function SpeechSessionRoom({
   topic,
   scenario,
   speechConfig,
+  cameraOptIn = false,
   onExit,
   onAnalysisComplete,
   isProcessing = false,
   targetDurationSeconds,
 }: SpeechSessionRoomProps) {
   const session = useSpeechSession();
+  const visual = useVisualPresence({
+    cameraOptIn,
+    module: "orate",
+    recordAudioWhenCameraOff: true,
+  });
+
+  // Stable draft key for IndexedDB clips before backend returns UUID sessionId
+  const draftSessionIdRef = useRef<string>(`orate-local-${Date.now()}`);
+  const clipCounterRef = useRef<number>(0);
+  const completedEmittedRef = useRef<boolean>(false);
 
   // Exit confirmation state
   const [showExitConfirm, setShowExitConfirm] = useState(false);
@@ -146,10 +179,25 @@ export default function SpeechSessionRoom({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Watch session.results reactively — fire onAnalysisComplete when results arrive
+  // Watch session.results reactively — bind local recordings & fire onAnalysisComplete
   useEffect(() => {
-    if (session.results && session.state === "results") {
-      onAnalysisComplete?.(session.results);
+    if (session.results && session.state === "results" && !completedEmittedRef.current) {
+      completedEmittedRef.current = true;
+      const finalResults = session.results;
+      const draftId = draftSessionIdRef.current;
+      const resolvedPlaybackId = finalResults.sessionId || draftId;
+      const accumulated = visual.getAccumulatedPayload();
+
+      const finalize = async () => {
+        if (finalResults.sessionId && finalResults.sessionId !== draftId) {
+          await reassignSessionRecordings(draftId, finalResults.sessionId);
+        }
+        onAnalysisComplete?.(finalResults, {
+          ...accumulated,
+          playbackSessionId: resolvedPlaybackId,
+        });
+      };
+      void finalize();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.results, session.state]);
@@ -181,14 +229,34 @@ export default function SpeechSessionRoom({
   // -------------------------------------------------------------------------
 
   function handleStartRecording() {
+    completedEmittedRef.current = false;
     session.startRecording();
+    const clipIdx = clipCounterRef.current;
+    const clipLabel =
+      clipIdx === 0 ? "Speech Take 1" : `Speech Take ${clipIdx + 1}`;
+    void visual.startMonitoring({ clipIndex: clipIdx, clipLabel });
   }
 
   function handleStopRecording() {
     session.stopRecording();
+    const clipIdx = clipCounterRef.current;
+    clipCounterRef.current += 1;
+    const clipLabel =
+      clipIdx === 0 ? "Speech Take 1" : `Speech Take ${clipIdx + 1}`;
+    void visual.stopMonitoring({
+      sessionId: draftSessionIdRef.current,
+      clipIndex: clipIdx,
+      clipLabel,
+    });
   }
 
   function handleReset() {
+    visual.cleanup();
+    visual.resetAccumulated();
+    void deleteSessionRecordings(draftSessionIdRef.current);
+    draftSessionIdRef.current = `orate-local-${Date.now()}`;
+    clipCounterRef.current = 0;
+    completedEmittedRef.current = false;
     session.reset();
     // After reset, hook returns to "idle" — call setupComplete to get back to "ready"
     setTimeout(() => session.setupComplete(), 0);
@@ -196,6 +264,15 @@ export default function SpeechSessionRoom({
 
   async function handleSubmit() {
     if (!canSubmit) return;
+    if (visual.isMonitoring) {
+      const clipIdx = clipCounterRef.current;
+      clipCounterRef.current += 1;
+      await visual.stopMonitoring({
+        sessionId: draftSessionIdRef.current,
+        clipIndex: clipIdx,
+        clipLabel: clipIdx === 0 ? "Speech Take 1" : `Speech Take ${clipIdx + 1}`,
+      });
+    }
     const config: SpeechConfig = speechConfig ?? {
       mode: drillType,
       topic,
@@ -208,6 +285,7 @@ export default function SpeechSessionRoom({
     if (session.isRecording) {
       setShowExitConfirm(true);
     } else {
+      visual.cleanup();
       onExit();
     }
   }
@@ -236,6 +314,7 @@ export default function SpeechSessionRoom({
                 type="button"
                 onClick={() => {
                   setShowExitConfirm(false);
+                  visual.cleanup();
                   onExit();
                 }}
                 className="px-5 py-2.5 min-h-[44px] rounded-lg bg-flag/20 border border-flag/30 text-flag text-sm"
@@ -304,6 +383,27 @@ export default function SpeechSessionRoom({
         </div>
       )}
 
+      {/* Non-blocking camera notice if permission denied (audio continues) */}
+      {visual.cameraError && (
+        <div
+          role="status"
+          className="mx-4 sm:mx-6 mt-4 flex items-start justify-between gap-3 rounded-xl bg-alert/10 border border-alert/25 px-4 py-3 text-alert"
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            <AlertTriangle size={15} className="flex-shrink-0 mt-0.5" />
+            <p className="text-xs leading-relaxed">{visual.cameraError}</p>
+          </div>
+          <button
+            type="button"
+            onClick={visual.clearCameraError}
+            aria-label="Dismiss camera notice"
+            className="min-w-[32px] min-h-[32px] flex items-center justify-center rounded-md text-alert/70 hover:text-alert transition-colors flex-shrink-0"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
       {/* ── WORKSPACE CONTENT (no nested <main>) ────────────────────────── */}
       <div
         role="region"
@@ -341,6 +441,12 @@ export default function SpeechSessionRoom({
                 "Recording stopped"
               )}
             </span>
+
+            {/* Zero-PiP visual monitoring badge (when camera opted IN) */}
+            <CameraMonitoringBadge
+              active={cameraOptIn && visual.isMonitoring}
+              engineStatus={visual.engineStatus}
+            />
 
             {/* WaveformVisualizer slot */}
             <WaveformVisualizer

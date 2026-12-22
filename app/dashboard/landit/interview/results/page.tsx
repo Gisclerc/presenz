@@ -5,6 +5,11 @@ import Link from "next/link";
 import InterviewResultsLayout, {
   type ConsolidatedInterviewSummary,
 } from "@/components/sessions/InterviewResultsLayout";
+import type {
+  NonverbalAnalysisResult,
+  VisualKeyframePayload,
+  VisualTelemetrySummary,
+} from "@/lib/nonverbal-brain";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -32,7 +37,14 @@ interface ResultsData {
   intakeContext?: Record<string, unknown>;
   records: QuestionRecord[];
   sessionId?: string | null;
+  playbackSessionId?: string | null;
   consolidatedSummary?: ConsolidatedInterviewSummary | null;
+  nonverbalAnalysis?: NonverbalAnalysisResult | null;
+  visualPayload?: {
+    telemetry: VisualTelemetrySummary | null;
+    keyframes: VisualKeyframePayload[];
+    hasVisualData: boolean;
+  };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -46,7 +58,11 @@ export default function InterviewResultsPage() {
     useState<ConsolidatedInterviewSummary | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [nonverbalAnalysis, setNonverbalAnalysis] =
+    useState<NonverbalAnalysisResult | null>(null);
+  const [nonverbalLoading, setNonverbalLoading] = useState(false);
   const fetchedForSessionRef = useRef<string | null>(null);
+  const fetchedVisualForRef = useRef<string | null>(null);
 
   useEffect(() => {
     const raw = sessionStorage.getItem("presenz_interview_results");
@@ -56,6 +72,9 @@ export default function InterviewResultsPage() {
         setResults(parsed);
         if (parsed.consolidatedSummary) {
           setConsolidatedSummary(parsed.consolidatedSummary);
+        }
+        if (parsed.nonverbalAnalysis) {
+          setNonverbalAnalysis(parsed.nonverbalAnalysis);
         }
       } catch {
         // ignore parse errors
@@ -142,6 +161,67 @@ export default function InterviewResultsPage() {
 
     fetchConsolidatedSummary(results);
   }, [results, fetchConsolidatedSummary]);
+
+  // Run hybrid visual & nonverbal analysis if camera was opted in
+  useEffect(() => {
+    if (!results?.visualPayload?.hasVisualData) return;
+    if (results.nonverbalAnalysis || nonverbalAnalysis) return;
+
+    const visualKey = `${results.sessionId ?? results.playbackSessionId ?? "local"}:visual`;
+    if (fetchedVisualForRef.current === visualKey) return;
+    fetchedVisualForRef.current = visualKey;
+
+    const combinedTranscript = results.records
+      .map((r, i) => `Q${i + 1}: ${r.questionText}\nA: ${r.userAnswer}`)
+      .join("\n\n");
+
+    setNonverbalLoading(true);
+    fetch("/api/visual/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        module: "landit",
+        sessionId: results.sessionId,
+        topicOrRole: `${results.jobTitle} (${results.industry})`,
+        transcript: combinedTranscript,
+        durationSeconds: results.visualPayload.telemetry?.durationSeconds,
+        telemetry: results.visualPayload.telemetry,
+        keyframes: results.visualPayload.keyframes,
+      }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!json?.analysis) return;
+        const analysis = json.analysis as NonverbalAnalysisResult;
+        setNonverbalAnalysis(analysis);
+
+        // Cache compact analysis in sessionStorage and drop raw keyframes
+        try {
+          const raw = sessionStorage.getItem("presenz_interview_results");
+          const current = raw ? (JSON.parse(raw) as ResultsData) : results;
+          const updated: ResultsData = {
+            ...current,
+            nonverbalAnalysis: analysis,
+            visualPayload: undefined,
+          };
+          sessionStorage.setItem("presenz_interview_results", JSON.stringify(updated));
+        } catch {}
+
+        // Also sync via session PATCH for belt-and-suspenders DB persistence
+        if (results.sessionId) {
+          fetch("/api/landit/interview/session", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              sessionId: results.sessionId,
+              nonverbalAnalysis: analysis,
+            }),
+          }).catch(() => {});
+        }
+      })
+      .catch(() => {})
+      .finally(() => setNonverbalLoading(false));
+  }, [results, nonverbalAnalysis]);
 
   if (loading) {
     return (
@@ -252,6 +332,9 @@ export default function InterviewResultsPage() {
       summaryLoading={summaryLoading}
       summaryError={summaryError}
       onRetrySummary={() => fetchConsolidatedSummary(results)}
+      nonverbalAnalysis={nonverbalAnalysis}
+      nonverbalLoading={nonverbalLoading}
+      playbackSessionId={results.playbackSessionId ?? results.sessionId ?? null}
     />
   );
 }

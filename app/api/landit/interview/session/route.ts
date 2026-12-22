@@ -82,6 +82,7 @@ export async function PATCH(req: NextRequest) {
       records,
       conversationHistory,
       consolidatedSummary,
+      nonverbalAnalysis,
     } = body;
 
     if (!sessionId || typeof sessionId !== "string" || !UUID_REGEX.test(sessionId)) {
@@ -133,6 +134,25 @@ export async function PATCH(req: NextRequest) {
           eq(presenzSessions.clerkUserId, userId)
         )
       );
+
+    // Non-destructive JSONB merge if nonverbalAnalysis is supplied via PATCH
+    if (nonverbalAnalysis && typeof nonverbalAnalysis === "object") {
+      const nvScore =
+        typeof (nonverbalAnalysis as { overallScore?: unknown }).overallScore === "number"
+          ? (nonverbalAnalysis as { overallScore: number }).overallScore
+          : null;
+      await pool.query(
+        `UPDATE presenz_sessions
+         SET metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('nonverbalAnalysis', $1::jsonb),
+             subscores = CASE
+               WHEN $2::numeric IS NOT NULL
+               THEN COALESCE(subscores, '{}'::jsonb) || jsonb_build_object('nonverbal', $2::numeric)
+               ELSE subscores
+             END
+         WHERE id = $3 AND clerk_user_id = $4`,
+        [JSON.stringify(nonverbalAnalysis), nvScore, sessionId, userId]
+      );
+    }
 
     // Recalculate live Recruitment (landit) and overall Readiness score when completed or scored
     const shouldRecalculate =

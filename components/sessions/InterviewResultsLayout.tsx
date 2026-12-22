@@ -30,6 +30,8 @@ import {
   VolumeX,
   RefreshCw,
 } from "lucide-react";
+import type { NonverbalAnalysisResult } from "@/lib/nonverbal-brain";
+import SessionVisualReview from "./SessionVisualReview";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -93,6 +95,9 @@ interface InterviewResultsLayoutProps {
   summaryLoading?: boolean;
   summaryError?: string | null;
   onRetrySummary?: () => void;
+  nonverbalAnalysis?: NonverbalAnalysisResult | null;
+  nonverbalLoading?: boolean;
+  playbackSessionId?: string | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -617,6 +622,9 @@ export default function InterviewResultsLayout({
   summaryLoading = false,
   summaryError = null,
   onRetrySummary,
+  nonverbalAnalysis = null,
+  nonverbalLoading = false,
+  playbackSessionId = null,
 }: InterviewResultsLayoutProps) {
   // Expand/collapse state for question cards
   const [expandedCards, setExpandedCards] = useState<Set<string>>(new Set());
@@ -723,6 +731,16 @@ export default function InterviewResultsLayout({
           error={summaryError}
           questionCount={data.questions?.length ?? 5}
           onRetry={onRetrySummary}
+        />
+
+        {/* ────────────────────────────────────────────────────────────────── */}
+        {/* SECTION 3.5 — Visual Presence & Local Interview Replay            */}
+        {/* ────────────────────────────────────────────────────────────────── */}
+        <SessionVisualReview
+          sessionId={playbackSessionId ?? data.sessionId}
+          nonverbalAnalysis={nonverbalAnalysis}
+          analysisLoading={nonverbalLoading}
+          playbackTitle="Interview Recording Replay"
         />
 
         {/* ────────────────────────────────────────────────────────────────── */}

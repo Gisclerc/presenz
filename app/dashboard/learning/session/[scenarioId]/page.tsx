@@ -20,6 +20,13 @@ import {
   LogOut,
 } from "lucide-react";
 import { useMicInput } from "@/components/sessions/useMicInput";
+import { useVisualPresence } from "@/hooks/useVisualPresence";
+import CameraOptInControl, {
+  CameraMonitoringBadge,
+} from "@/components/sessions/CameraOptInControl";
+import SessionVisualReview from "@/components/sessions/SessionVisualReview";
+import { reassignSessionRecordings } from "@/lib/local-recordings";
+import type { NonverbalAnalysisResult } from "@/lib/nonverbal-brain";
 import {
   BGE_VOICE_ASSIGNMENTS,
   type ResonanceVoiceId,
@@ -277,6 +284,28 @@ export default function C3STSessionPage() {
   const [debrief, setDebrief] = useState<Debrief | null>(null);
   const [finalCharacterReply, setFinalCharacterReply] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
+
+  // Opt-in visual body-language analysis (OFF by default)
+  const [cameraOptIn, setCameraOptIn] = useState(false);
+  const [nonverbalAnalysis, setNonverbalAnalysis] =
+    useState<NonverbalAnalysisResult | null>(null);
+  const [nonverbalLoading, setNonverbalLoading] = useState(false);
+  const [playbackRefreshKey, setPlaybackRefreshKey] = useState(0);
+  const localPlaybackIdRef = useRef<string>(`c3st-local-${Date.now()}`);
+
+  const visual = useVisualPresence({
+    cameraOptIn,
+    module: "c3st",
+    recordAudioWhenCameraOff: true,
+  });
+
+  useEffect(() => {
+    if (sessionId && sessionId !== localPlaybackIdRef.current) {
+      const prevId = localPlaybackIdRef.current;
+      localPlaybackIdRef.current = sessionId;
+      void reassignSessionRecordings(prevId, sessionId);
+    }
+  }, [sessionId]);
 
   // Inline resume banner + non-blocking exit confirmation
   const [pendingResume, setPendingResume] = useState<{
@@ -551,8 +580,15 @@ export default function C3STSessionPage() {
   const handleSubmit = async () => {
     if (!userInput.trim() || loading) return;
 
-    // Stop mic if recording before submitting
+    // Stop mic & visual monitoring if active before submitting
     if (mic.isRecording) mic.stopListening();
+    if (visual.isMonitoring) {
+      await visual.stopMonitoring({
+        sessionId: sessionId || localPlaybackIdRef.current,
+        clipIndex: turnNumber,
+        clipLabel: `Turn ${turnNumber + 1}`,
+      });
+    }
 
     const newMessage = userInput.trim();
     setUserInput("");
@@ -604,6 +640,38 @@ export default function C3STSessionPage() {
         setDebrief(data.debrief);
         setShowExitConfirm(false);
         setPhase("complete");
+        setPlaybackRefreshKey((k) => k + 1);
+
+        const visualPayload = visual.getAccumulatedPayload();
+        if (visualPayload.hasVisualData) {
+          const userTranscript = updatedConversationWithAI
+            .filter((t) => t.role === "user")
+            .map((t, idx) => `Turn ${idx + 1}: ${t.content}`)
+            .join("\n");
+
+          setNonverbalLoading(true);
+          fetch("/api/visual/analyze", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              module: "c3st",
+              sessionId,
+              topicOrRole: `${scenario.title} (${characterName || scenario.characterName})`,
+              transcript: userTranscript,
+              durationSeconds: visualPayload.telemetry?.durationSeconds,
+              telemetry: visualPayload.telemetry,
+              keyframes: visualPayload.keyframes,
+            }),
+          })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((json) => {
+              if (json?.analysis) {
+                setNonverbalAnalysis(json.analysis as NonverbalAnalysisResult);
+              }
+            })
+            .catch(() => {})
+            .finally(() => setNonverbalLoading(false));
+        }
       } else if (sessionId) {
         // Autosave: fire-and-forget update to DB for active sessions (including turnScores)
         fetch("/api/c3st/session", {
@@ -639,6 +707,11 @@ export default function C3STSessionPage() {
   const resetSimulation = () => {
     if (mic.isRecording) mic.stopListening();
     mic.clearTranscript();
+    visual.cleanup();
+    visual.resetAccumulated();
+    localPlaybackIdRef.current = `c3st-local-${Date.now()}`;
+    setNonverbalAnalysis(null);
+    setNonverbalLoading(false);
     // Stop Resonance™ audio and any browser fallback
     stopCurrentAudio();
     // Only mark session as abandoned if it is NOT already completed
@@ -668,6 +741,7 @@ export default function C3STSessionPage() {
   const handleExitAndSave = async () => {
     setExiting(true);
     if (mic.isRecording) mic.stopListening();
+    visual.cleanup();
     stopCurrentAudio();
     if (sessionId && phase === "simulation") {
       try {
@@ -693,6 +767,7 @@ export default function C3STSessionPage() {
   const handleExitAndDiscard = async () => {
     setExiting(true);
     if (mic.isRecording) mic.stopListening();
+    visual.cleanup();
     stopCurrentAudio();
     if (sessionId && phase !== "complete") {
       try {
@@ -839,6 +914,16 @@ export default function C3STSessionPage() {
           </div>
         )}
 
+        {/* Optional Camera Body-Language Analysis (OFF by default) */}
+        <div className="mb-6">
+          <CameraOptInControl
+            enabled={cameraOptIn}
+            onChange={setCameraOptIn}
+            forceCloseModal={phase !== "briefing"}
+            accentHex={scenario.color}
+          />
+        </div>
+
         <button
           onClick={startSimulation}
           disabled={loading || resuming}
@@ -905,6 +990,17 @@ export default function C3STSessionPage() {
             <ScoreBadge label="Communication" score={avgScore("communication")} color="#22C55E" />
             <ScoreBadge label="Decision Quality" score={avgScore("decisionQuality")} color="#F59E0B" />
           </div>
+        </div>
+
+        {/* Visual Presence & Local Simulation Replay */}
+        <div className="mb-5">
+          <SessionVisualReview
+            sessionId={sessionId || localPlaybackIdRef.current}
+            nonverbalAnalysis={nonverbalAnalysis}
+            analysisLoading={nonverbalLoading}
+            refreshKey={playbackRefreshKey}
+            playbackTitle="Simulation Replay"
+          />
         </div>
 
         {/* Closing character response */}
@@ -1232,6 +1328,31 @@ export default function C3STSessionPage() {
         <div ref={messagesEndRef} />
       </div>
 
+      {/* Zero-PiP visual monitoring status badge (camera opted IN) */}
+      {cameraOptIn && visual.isMonitoring && (
+        <div className="mb-2.5 flex justify-start">
+          <CameraMonitoringBadge
+            active={visual.isMonitoring}
+            engineStatus={visual.engineStatus}
+            compact
+          />
+        </div>
+      )}
+
+      {/* Non-blocking camera notice */}
+      {visual.cameraError && (
+        <div className="mb-2.5 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-alert/10 border border-alert/25">
+          <span className="text-alert text-xs">{visual.cameraError}</span>
+          <button
+            type="button"
+            onClick={visual.clearCameraError}
+            className="text-alert/70 hover:text-alert text-xs font-semibold"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* Error */}
       {error && (
         <p className="text-alert text-xs mb-3">{error}</p>
@@ -1250,11 +1371,22 @@ export default function C3STSessionPage() {
               setError(null);
               if (mic.isRecording) {
                 mic.stopListening();
+                if (visual.isMonitoring) {
+                  void visual.stopMonitoring({
+                    sessionId: sessionId || localPlaybackIdRef.current,
+                    clipIndex: turnNumber,
+                    clipLabel: `Turn ${turnNumber + 1}`,
+                  });
+                }
               } else {
                 // STT/TTS coordination: stop any playing Resonance™ audio before mic starts
                 stopCurrentAudioRef.current();
                 mic.syncTranscript(userInput);
                 mic.startListening();
+                void visual.startMonitoring({
+                  clipIndex: turnNumber,
+                  clipLabel: `Turn ${turnNumber + 1}`,
+                });
               }
             }}
             disabled={loading || mic.isTranscribing}

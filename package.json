@@ -14,6 +14,7 @@
     "auth:generate": "better-auth generate"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "^1.5.0",
     "@types/pdf-parse": "^1.1.5",
     "better-auth": "^1.0.0",
     "drizzle-orm": "^0.38.0",

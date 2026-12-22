@@ -37,6 +37,13 @@ import {
 } from "./useInterviewSession";
 import WaveformVisualizer from "./WaveformVisualizer";
 import { useMicInput } from "./useMicInput";
+import { useVisualPresence } from "@/hooks/useVisualPresence";
+import { CameraMonitoringBadge } from "./CameraOptInControl";
+import { reassignSessionRecordings } from "@/lib/local-recordings";
+import type {
+  VisualKeyframePayload,
+  VisualTelemetrySummary,
+} from "@/lib/nonverbal-brain";
 import { BGE_VOICE_ASSIGNMENTS } from "@/services/resonance/characters";
 import {
   speakWithResonanceVoice,
@@ -45,11 +52,32 @@ import {
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
+export interface InterviewVisualPayload {
+  telemetry: VisualTelemetrySummary | null;
+  keyframes: VisualKeyframePayload[];
+  hasVisualData: boolean;
+}
+
 export interface InterviewSessionActiveProps {
   config: InterviewConfig;
+  cameraOptIn?: boolean;
   onExit: () => void;
-  onComplete: (summary?: SessionSummary & { records?: QuestionRecord[]; sessionId?: string | null }) => void;
-  onEndEarly?: (records: QuestionRecord[], sessionId?: string | null) => void;
+  onComplete: (
+    summary?: SessionSummary & {
+      records?: QuestionRecord[];
+      sessionId?: string | null;
+      playbackSessionId?: string | null;
+      visualPayload?: InterviewVisualPayload;
+    }
+  ) => void;
+  onEndEarly?: (
+    records: QuestionRecord[],
+    sessionId?: string | null,
+    extra?: {
+      playbackSessionId?: string | null;
+      visualPayload?: InterviewVisualPayload;
+    }
+  ) => void;
   intakeContext?: Record<string, unknown> | null; // Sprint R1: personalization context from intake form
 }
 
@@ -182,6 +210,7 @@ function toWaveformState(
 
 export default function InterviewSessionActive({
   config,
+  cameraOptIn = false,
   onExit,
   onComplete,
   onEndEarly,
@@ -189,6 +218,23 @@ export default function InterviewSessionActive({
 }: InterviewSessionActiveProps) {
   const session = useInterviewSession();
   const totalQ = config.totalQuestions ?? 5;
+
+  // Opt-in Zero-PiP visual presence & compressed local clip recorder
+  const visual = useVisualPresence({
+    cameraOptIn,
+    module: "landit",
+    recordAudioWhenCameraOff: true,
+  });
+  const localPlaybackIdRef = useRef<string>(`landit-local-${Date.now()}`);
+
+  // When backend UUID sessionId arrives, rebind any earlier draft clips to it
+  useEffect(() => {
+    if (session.sessionId && session.sessionId !== localPlaybackIdRef.current) {
+      const prevId = localPlaybackIdRef.current;
+      localPlaybackIdRef.current = session.sessionId;
+      void reassignSessionRecordings(prevId, session.sessionId);
+    }
+  }, [session.sessionId]);
 
   // Track session timer — runs from first question until complete
   const timerActive =
@@ -288,15 +334,30 @@ export default function InterviewSessionActive({
             ) / scoredRecords.length
           : 0;
 
-      session.saveSessionProgress(elapsedSeconds, "completed").finally(() => {
-        onComplete({
-          totalQuestions: session.totalQuestions,
-          averageScore: avgScore,
-          duration: elapsedSeconds,
-          records: session.questionRecords,
-          sessionId: session.sessionId,
+      const finishSession = async () => {
+        if (visual.isMonitoring) {
+          const qNum = Math.max(1, session.currentQuestionNumber);
+          await visual.stopMonitoring({
+            sessionId: session.sessionId || localPlaybackIdRef.current,
+            clipIndex: qNum - 1,
+            clipLabel: `Question ${qNum}`,
+          });
+        }
+        const resolvedPlaybackId = session.sessionId || localPlaybackIdRef.current;
+        const visualPayload = visual.getAccumulatedPayload();
+        session.saveSessionProgress(elapsedSeconds, "completed").finally(() => {
+          onComplete({
+            totalQuestions: session.totalQuestions,
+            averageScore: avgScore,
+            duration: elapsedSeconds,
+            records: session.questionRecords,
+            sessionId: session.sessionId,
+            playbackSessionId: resolvedPlaybackId,
+            visualPayload,
+          });
         });
-      });
+      };
+      void finishSession();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.sessionComplete]);
@@ -304,16 +365,28 @@ export default function InterviewSessionActive({
   // ── Mic toggle — preserves existing answer across pause/resume ──────────
   const toggleMic = useCallback(() => {
     setMicError(null);
+    const qNum = Math.max(1, session.currentQuestionNumber);
     if (mic.isRecording) {
       mic.stopListening();
+      if (visual.isMonitoring) {
+        void visual.stopMonitoring({
+          sessionId: session.sessionId || localPlaybackIdRef.current,
+          clipIndex: qNum - 1,
+          clipLabel: `Question ${qNum}`,
+        });
+      }
     } else {
       // STT/TTS coordination: stop any playing Resonance™ audio before mic starts
       stopCurrentAudioRef.current();
       // Keep any existing typed/spoken text and append new voice input to it
       mic.syncTranscript(session.userAnswer);
       mic.startListening();
+      void visual.startMonitoring({
+        clipIndex: qNum - 1,
+        clipLabel: `Question ${qNum}`,
+      });
     }
-  }, [mic, session.userAnswer]);
+  }, [mic, session.userAnswer, session.currentQuestionNumber, session.sessionId, visual]);
 
   // Clear mic accumulator when moving to a new question
   useEffect(() => {
@@ -322,12 +395,22 @@ export default function InterviewSessionActive({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.currentQuestionNumber]);
 
-  // Stop mic when answer is submitted or session moves to feedback
+  // Stop mic & visual monitoring when answer is submitted or session moves to feedback
   useEffect(() => {
-    if (mic.isRecording && (session.state === "processing" || session.state === "feedback")) {
-      mic.stopListening();
+    if (session.state === "processing" || session.state === "feedback") {
+      if (mic.isRecording) {
+        mic.stopListening();
+      }
+      if (visual.isMonitoring) {
+        const qNum = Math.max(1, session.currentQuestionNumber);
+        void visual.stopMonitoring({
+          sessionId: session.sessionId || localPlaybackIdRef.current,
+          clipIndex: qNum - 1,
+          clipLabel: `Question ${qNum}`,
+        });
+      }
     }
-  }, [session.state, mic]);
+  }, [session.state, session.currentQuestionNumber, session.sessionId, mic, visual]);
 
   // ── Derived state ─────────────────────────────────────────────────────────
 
@@ -619,6 +702,33 @@ export default function InterviewSessionActive({
             </span>
           </div>
 
+          {/* Zero-PiP visual monitoring badge (shown ONLY when camera opted IN) */}
+          {cameraOptIn && visual.isMonitoring && (
+            <div className="flex justify-start">
+              <CameraMonitoringBadge
+                active={visual.isMonitoring}
+                engineStatus={visual.engineStatus}
+                compact
+              />
+            </div>
+          )}
+
+          {/* Non-blocking camera notice */}
+          {visual.cameraError && (
+            <div className="flex items-start justify-between gap-2 px-4 py-2.5 rounded-xl bg-alert/10 border border-alert/25">
+              <span className="text-alert text-xs leading-relaxed">
+                {visual.cameraError}
+              </span>
+              <button
+                type="button"
+                onClick={visual.clearCameraError}
+                className="text-alert/70 hover:text-alert text-xs font-bold px-1.5"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
           {/* Mic error */}
           {micError && (
             <div className="flex items-start gap-2 px-4 py-3 rounded-xl bg-flag/10 border border-flag/20">
@@ -735,13 +845,31 @@ export default function InterviewSessionActive({
           {/* End session */}
           <button
             onClick={() => {
-              if (session.questionRecords.length > 0 && onEndEarly) {
-                session.saveSessionProgress(elapsedSeconds, "completed").finally(() => {
-                  onEndEarly(session.questionRecords, session.sessionId);
-                });
-              } else {
-                onExit();
-              }
+              const handleEnd = async () => {
+                if (visual.isMonitoring) {
+                  const qNum = Math.max(1, session.currentQuestionNumber);
+                  await visual.stopMonitoring({
+                    sessionId: session.sessionId || localPlaybackIdRef.current,
+                    clipIndex: qNum - 1,
+                    clipLabel: `Question ${qNum}`,
+                  });
+                }
+                if (session.questionRecords.length > 0 && onEndEarly) {
+                  const resolvedPlaybackId =
+                    session.sessionId || localPlaybackIdRef.current;
+                  const visualPayload = visual.getAccumulatedPayload();
+                  session.saveSessionProgress(elapsedSeconds, "completed").finally(() => {
+                    onEndEarly(session.questionRecords, session.sessionId, {
+                      playbackSessionId: resolvedPlaybackId,
+                      visualPayload,
+                    });
+                  });
+                } else {
+                  visual.cleanup();
+                  onExit();
+                }
+              };
+              void handleEnd();
             }}
             className="flex items-center gap-1.5 px-4 py-2 rounded-full border border-flag/30 text-flag/80 hover:bg-flag/10 hover:border-flag/60 text-xs font-semibold transition-all"
           >
