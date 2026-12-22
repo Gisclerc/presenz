@@ -47,13 +47,13 @@ export function Nav() {
         }`}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
+          <div className="flex items-center justify-between h-20 sm:h-24">
             {/* Logo */}
             <Link href="/" className="flex items-center group">
               <img
                 src="/logo-white.png"
                 alt="Presenz"
-                className="h-8 w-auto object-contain"
+                className="h-12 sm:h-16 w-auto max-w-[236px] sm:max-w-none object-contain"
               />
             </Link>
 
@@ -116,7 +116,7 @@ export function Nav() {
 
       {/* Mobile Menu Overlay */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-40 bg-obsidian flex flex-col pt-20 px-6">
+        <div className="fixed inset-0 z-40 bg-obsidian flex flex-col pt-20 sm:pt-24 px-6">
           <div className="flex flex-col gap-6 mt-8">
             {navLinks.map((link) => (
               <Link

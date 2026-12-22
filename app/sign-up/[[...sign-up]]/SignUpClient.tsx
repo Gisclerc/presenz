@@ -71,8 +71,8 @@ export default function SignUpClient() {
       <div className="hidden lg:flex lg:w-1/2 relative overflow-hidden">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_30%_50%,rgba(26,110,255,0.35)_0%,transparent_70%)]" />
         <div className="relative z-10 flex flex-col justify-center px-16">
-          <a href="/" className="mb-16">
-            <img src="/logo-white.png" alt="Presenz" style={{height:"36px",width:"auto",objectFit:"contain"}} />
+          <a href="/" className="mb-16 inline-block">
+            <img src="/logo-white.png" alt="Presenz" className="h-[72px] w-auto max-w-full object-contain" />
           </a>
           <h2 className="text-4xl font-black text-clean mb-4">
             Your readiness
@@ -97,7 +97,7 @@ export default function SignUpClient() {
       {/* Right panel — form */}
       <div className="flex-1 flex flex-col items-center justify-center px-4 py-16">
         <a href="/" className="mb-8 lg:hidden">
-          <img src="/logo-white.png" alt="Presenz" style={{height:"32px",width:"auto",objectFit:"contain"}} />
+          <img src="/logo-white.png" alt="Presenz" className="h-16 w-auto max-w-[310px] object-contain" />
         </a>
 
         <div className="w-full max-w-md bg-chamber border border-edge/10 shadow-2xl rounded-2xl p-8">

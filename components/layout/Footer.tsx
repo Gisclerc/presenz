@@ -27,11 +27,11 @@ export function Footer() {
       <div className="h-px bg-gradient-to-r from-transparent via-signal/40 to-transparent" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-8">
+        <div className="grid grid-cols-2 md:grid-cols-6 gap-8">
           {/* Brand */}
-          <div className="col-span-2 md:col-span-1">
-            <Link href="/" className="text-xl font-black text-clean tracking-tight">
-              <img src="/logo-white.png" alt="Presenz" style={{height:"28px",width:"auto",objectFit:"contain"}} />
+          <div className="col-span-2 md:col-span-2">
+            <Link href="/" className="inline-block max-w-full text-xl font-black text-clean tracking-tight">
+              <img src="/logo-white.png" alt="Presenz" className="h-14 w-auto max-w-full object-contain" />
             </Link>
             <p className="text-edge text-sm mt-3 leading-relaxed">
               Perform When It Counts.
