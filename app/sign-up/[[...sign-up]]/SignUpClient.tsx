@@ -80,13 +80,13 @@ export default function SignUpClient() {
             starts here.
           </h2>
           <p className="text-edge text-lg mb-8">
-            No credit card. Takes 30 seconds. First session is on us.
+            Free Beta testing. No credit card. Unlimited sessions across all modules.
           </p>
           <div className="space-y-3">
             {[
               "✓ Mock interviews with AI feedback",
               "✓ Speech coaching that actually works",
-              "✓ Pressure simulation — Learning (Pro)",
+              "✓ Pressure simulation — Learning (Included in Free Beta)",
             ].map((feat) => (
               <p key={feat} className="text-edge text-sm">{feat}</p>
             ))}

@@ -95,6 +95,10 @@ export default function C3STPage() {
     loadPlanTier();
   }, []);
 
+  const isPaidBetaLocked =
+    process.env.NEXT_PUBLIC_ENABLE_PAID_GATES === "true" &&
+    planTier === "student";
+
   const selected = scenarios.find((s) => s.id === selectedScenario);
 
   return (
@@ -115,8 +119,8 @@ export default function C3STPage() {
         </p>
       </div>
 
-      {planTier === "student" && (
-        /* Pro gate for student tier */
+      {isPaidBetaLocked && (
+        /* Pro gate for student tier (disabled by default during Free Beta) */
         <div className="mb-8 p-6 rounded-2xl bg-chamber/60 border border-alert/20 flex items-start gap-4">
           <div className="w-10 h-10 rounded-xl bg-alert/10 flex items-center justify-center flex-shrink-0">
             <Lock size={18} className="text-alert" />
@@ -133,7 +137,7 @@ export default function C3STPage() {
               href="/pricing"
               className="inline-flex items-center gap-2 bg-signal hover:bg-depth text-white font-semibold px-4 py-2 rounded-full text-sm transition-all"
             >
-              Upgrade to Pro <ArrowRight size={14} />
+              View Plans <ArrowRight size={14} />
             </Link>
           </div>
         </div>
@@ -261,7 +265,7 @@ export default function C3STPage() {
                 </div>
               </div>
 
-              {planTier === "student" ? (
+              {isPaidBetaLocked ? (
                 <Link
                   href="/pricing"
                   className="w-full inline-flex items-center justify-center gap-2 border border-alert/30 text-alert font-semibold py-3 rounded-full text-sm hover:bg-alert/5 transition-all"

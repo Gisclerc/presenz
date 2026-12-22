@@ -5,27 +5,27 @@ import { PricingCard } from "@/components/marketing/PricingCard";
 import { ChevronDown } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "Pricing — Invest 20 Minutes. Own the Room.",
+  title: "Pricing — Free Beta Access | Invest 20 Minutes. Own the Room.",
   description:
-    "Presenz pricing: Free tier, Ready at $9.99/mo, Pro at $19.99/mo. Learning is Pro only. No credit card required to start.",
+    "Presenz Free Beta: Unlimited Recruitment, Development, and Learning simulations at $0 during our open testing phase. No credit card required.",
 };
 
 const faqs = [
   {
-    q: "Is Learning available on the Free or Ready tier?",
-    a: "Learning is available on Pro and Institutional plans only. The simulation technology and AI compute required to run scenarios is premium — it's our most powerful tool and priced accordingly.",
+    q: "Is Learning available during Free Beta?",
+    a: "Yes! During our open testing phase, Recruitment, Development, and Learning are completely free with unlimited sessions and no credit card required. Paid Ready and Pro tiers will activate after beta.",
   },
   {
     q: "What's included in a 'session'?",
-    a: "A session is one complete training unit — a full mock interview, a speech coaching session, or a Learning scenario. Each session includes AI feedback, a transcript, and your performance score.",
+    a: "A session is one complete training unit — a full mock interview, a speech coaching session, or a Learning scenario. Each session includes AI feedback, a transcript, and your performance score — and all sessions are unlimited during Free Beta.",
   },
   {
-    q: "Can I cancel anytime?",
-    a: "Yes. No lock-ins. Cancel your subscription from your account settings at any time. You'll keep access until the end of your billing period.",
+    q: "Will I be billed during Free Beta?",
+    a: "No. Presenz is 100% free during our open testing phase with no credit card required and no active billing. When paid plans launch post-beta, you'll be notified well in advance and can choose whether to subscribe or cancel anytime with zero lock-ins.",
   },
   {
     q: "Is there a student discount?",
-    a: "The Ready tier at $9.99/month is our student-friendly price. Annual billing saves you 33%. We're also working on institutional plans for universities — contact us if you're a university career center.",
+    a: "Right now, every student and tester gets full platform access for $0 during Free Beta. After beta, our planned Ready tier ($9.99/month, with 33% savings on annual billing) is built for students, alongside institutional plans for university career centers.",
   },
   {
     q: "What AI powers Presenz?",
@@ -50,14 +50,19 @@ export default function PricingPage() {
       <section className="relative pt-40 pb-16 overflow-hidden">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(26,110,255,0.45)_0%,transparent_60%)]" />
         <div className="relative max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+          <div className="inline-flex items-center gap-2 bg-cleared/10 border border-cleared/30 text-cleared text-xs font-bold uppercase tracking-widest px-4 py-1.5 rounded-full mb-6">
+            <span className="w-2 h-2 rounded-full bg-cleared" />
+            FREE BETA ACCESS · NO PAYMENT REQUIRED
+          </div>
           <h1 className="text-5xl sm:text-6xl font-black text-clean mb-4">
             Invest 20 minutes.
             <br />
             <span className="text-signal">Own the room.</span>
           </h1>
-          <p className="text-edge text-lg">
-            All plans include access to your Presenz dashboard. Free tier available
-            — no credit card required.
+          <p className="text-edge text-lg max-w-2xl mx-auto">
+            All modules — Recruitment, Development, and Learning — are 100% free
+            and unlimited during our testing phase. No credit card, no session
+            caps, and no payment prompts.
           </p>
         </div>
       </section>
@@ -67,7 +72,8 @@ export default function PricingPage() {
         <PricingCard />
 
         <p className="text-center text-edge/50 text-xs mt-8">
-          * Learning is available on Pro and Institutional plans only.
+          * During Free Beta, all Recruitment, Development, and Learning features
+          are unlocked for every tester at $0.
         </p>
       </section>
 
@@ -78,7 +84,7 @@ export default function PricingPage() {
             className="inline-block text-xs font-bold uppercase tracking-widest px-3 py-1 rounded-full mb-4"
             style={{ backgroundColor: "#22C55E1A", color: "#22C55E" }}
           >
-            Pro Exclusive
+            Included Free in Beta
           </span>
           <h2 className="text-3xl font-black text-clean mb-3">
             Learning
@@ -92,7 +98,7 @@ export default function PricingPage() {
             who need to perform under pressure.
           </p>
           <p className="text-edge/60 text-sm mt-4">
-            Available on Pro and Institutional plans only.
+            Free &amp; unlocked during Beta — planned for Pro and Institutional plans post-launch.
           </p>
         </div>
       </section>

@@ -1036,45 +1036,48 @@ export async function POST(req: NextRequest) {
           );
         }
 
-        // ─ Free tier quota enforcement (Sprint R1) ───────────────────────────────
-        try {
-          const profiles = await db
-            .select({ planTier: presenzUserProfiles.planTier })
-            .from(presenzUserProfiles)
-            .where(eq(presenzUserProfiles.clerkUserId, userId))
-            .limit(1);
+        // ─ Free tier quota enforcement (disabled by default during Free Beta) ────
+        const enforcePaidQuotas = process.env.ENABLE_PAID_QUOTAS === "true";
+        if (enforcePaidQuotas) {
+          try {
+            const profiles = await db
+              .select({ planTier: presenzUserProfiles.planTier })
+              .from(presenzUserProfiles)
+              .where(eq(presenzUserProfiles.clerkUserId, userId))
+              .limit(1);
 
-          const planTier = profiles[0]?.planTier ?? "free";
-          const isPro = ["ready", "pro", "enterprise"].includes(planTier);
+            const planTier = profiles[0]?.planTier ?? "free";
+            const isPro = ["ready", "pro", "enterprise"].includes(planTier);
 
-          if (!isPro) {
-            // Count sessions in the last 30 days for this user + recruitment module
-            const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-            const sessionCounts = await db
-              .select({ count: count() })
-              .from(presenzSessions)
-              .where(
-                and(
-                  eq(presenzSessions.clerkUserId, userId),
-                  eq(presenzSessions.module, "landit"),
-                  gt(presenzSessions.createdAt, thirtyDaysAgo)
-                )
-              );
+            if (!isPro) {
+              // Count sessions in the last 30 days for this user + recruitment module
+              const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+              const sessionCounts = await db
+                .select({ count: count() })
+                .from(presenzSessions)
+                .where(
+                  and(
+                    eq(presenzSessions.clerkUserId, userId),
+                    eq(presenzSessions.module, "landit"),
+                    gt(presenzSessions.createdAt, thirtyDaysAgo)
+                  )
+                );
 
-            const sessionCount = Number(sessionCounts[0]?.count ?? 0);
-            if (sessionCount >= 3) {
-              return NextResponse.json(
-                {
-                  error:
-                    "You've reached the free tier limit of 3 sessions per month. Upgrade to Pro for unlimited sessions.",
-                },
-                { status: 403 }
-              );
+              const sessionCount = Number(sessionCounts[0]?.count ?? 0);
+              if (sessionCount >= 3) {
+                return NextResponse.json(
+                  {
+                    error:
+                      "You've reached the free tier limit of 3 sessions per month. Upgrade to Pro for unlimited sessions.",
+                  },
+                  { status: 403 }
+                );
+              }
             }
+          } catch (quotaErr) {
+            // Non-fatal: if quota check fails, allow the session to proceed
+            console.error("[Interview API] Quota check failed (non-fatal):", quotaErr);
           }
-        } catch (quotaErr) {
-          // Non-fatal: if quota check fails, allow the session to proceed
-          console.error("[Interview API] Quota check failed (non-fatal):", quotaErr);
         }
         // ───────────────────────────────────────────────────────────────────────────
 

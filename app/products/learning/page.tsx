@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Nav } from "@/components/layout/Nav";
 import { Footer } from "@/components/layout/Footer";
-import { ArrowRight, Lock } from "lucide-react";
+import { ArrowRight, Sparkles } from "lucide-react";
 
 export const metadata: Metadata = {
   title: "Learning — Pressure exposes everything. Train for it first.",
   description:
-    "Learning — Pressure simulation for your most important moments. High-stakes AI scenarios for interviews, presentations, and critical communication. Pro and Institutional plans only.",
+    "Learning — Pressure simulation for your most important moments. High-stakes AI scenarios for interviews, presentations, and critical communication. Included free during Beta.",
 };
 
 const scenarios = [
@@ -87,20 +87,20 @@ export default function C3STPage() {
               performance analysis — so the real thing feels like a rehearsal.
             </p>
 
-            {/* Pro badge */}
+            {/* Free Beta badge */}
             <div className="inline-flex items-center gap-2 bg-cleared/10 border border-cleared/20 rounded-full px-4 py-2 mb-8">
-              <Lock size={12} className="text-cleared" />
+              <Sparkles size={12} className="text-cleared" />
               <span className="text-cleared text-xs font-semibold">
-                Available on Pro & Institutional plans
+                Included Free During Beta · Full Scenario Access
               </span>
             </div>
 
             <div className="flex flex-col sm:flex-row gap-4">
               <Link
-                href="/sign-up?plan=pro"
+                href="/sign-up?module=learning"
                 className="group inline-flex items-center gap-2 bg-signal hover:bg-depth text-white font-semibold px-8 py-4 rounded-full transition-all hover:shadow-xl hover:shadow-signal/25"
               >
-                Start Your First Scenario
+                Start Your First Scenario Free
                 <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />
               </Link>
               <Link
@@ -199,13 +199,13 @@ export default function C3STPage() {
             The real thing is coming.
           </h2>
           <p className="text-edge mb-8">
-            Learning makes it feel like a rehearsal. Upgrade to Pro and run your first scenario.
+            Everything is unlocked during Free Beta. Run your first scenario now.
           </p>
           <Link
-            href="/sign-up?plan=pro"
+            href="/sign-up?module=learning"
             className="inline-flex items-center gap-2 bg-signal hover:bg-depth text-white font-bold px-8 py-4 rounded-full transition-all"
           >
-            Get Pro — Run Your First Scenario <ArrowRight size={16} />
+            Start Free Beta — Run Your First Scenario <ArrowRight size={16} />
           </Link>
         </div>
       </section>
