@@ -148,8 +148,23 @@ export default function C3STPage() {
       }
     };
     loadGoals();
+
+    const handleIntakeSaved = (event: Event) => {
+      const customEvent = event as CustomEvent<{
+        module?: string;
+        data?: { c3st_scenario_goals?: unknown };
+      }>;
+      if (customEvent.detail?.module !== "c3st") return;
+      const goals = customEvent.detail?.data?.c3st_scenario_goals;
+      if (Array.isArray(goals)) {
+        setScenarioGoals(goals.filter((g): g is string => typeof g === "string"));
+      }
+    };
+
+    window.addEventListener("presenz:intake-saved", handleIntakeSaved);
     return () => {
       cancelled = true;
+      window.removeEventListener("presenz:intake-saved", handleIntakeSaved);
     };
   }, []);
 

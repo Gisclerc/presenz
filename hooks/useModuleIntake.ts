@@ -190,6 +190,12 @@ export function useModuleIntake(module: Module): UseModuleIntakeReturn {
 
       setIntakeData({ ...data, __completed: true });
       setShowIntakeModal(false);
+
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("presenz:intake-saved", { detail: { module, data } })
+        );
+      }
     },
     [module, userId]
   );

@@ -400,16 +400,28 @@ export async function POST(req: NextRequest) {
       // Create session record in DB (status must match session_status enum; slug goes in topic_or_scenario)
       let newSessionId = sessionId;
       try {
+        const initialHistory: ConversationTurn[] = [
+          { role: "assistant", content: persona.openingLine },
+        ];
         const result = await pool.query(
-          `INSERT INTO presenz_sessions (clerk_user_id, session_type, topic_or_scenario, status, module, metadata)
-           VALUES ($1, 'c3st', $2, 'active', 'c3st', $3) RETURNING id`,
-          [userId, scenarioId, JSON.stringify({
-            characterName: persona.characterName,
-            characterRole: persona.characterRole,
-            maxTurns: persona.maxTurns,
+          `INSERT INTO presenz_sessions (
+             clerk_user_id, session_type, topic_or_scenario, status, module,
+             conversation_history, turn_count, last_activity_at, metadata
+           )
+           VALUES ($1, 'c3st', $2, 'active', 'c3st', $3, 0, now(), $4) RETURNING id`,
+          [
+            userId,
             scenarioId,
-            startedAt: new Date().toISOString(),
-          })]
+            JSON.stringify(initialHistory),
+            JSON.stringify({
+              characterName: persona.characterName,
+              characterRole: persona.characterRole,
+              maxTurns: persona.maxTurns,
+              openingLine: persona.openingLine,
+              scenarioId,
+              startedAt: new Date().toISOString(),
+            }),
+          ]
         );
         if (result.rows[0]) {
           newSessionId = result.rows[0].id;

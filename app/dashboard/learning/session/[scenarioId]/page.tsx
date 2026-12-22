@@ -40,6 +40,7 @@ interface ScenarioConfig {
   buttonText: string;
   characterName: string;
   characterRole: string;
+  openingLine: string;
   maxTurns: number;
 }
 
@@ -51,6 +52,8 @@ const scenarioData: Record<string, ScenarioConfig> = {
     buttonText: "#FFFFFF",
     characterName: "Sarah Chen",
     characterRole: "Senior Recruiter, Apex Technologies",
+    openingLine:
+      "Hi, thanks for picking up. I wanted to follow up on the offer we sent over — have you had a chance to review it?",
     maxTurns: 6,
     briefing:
       "You received an offer for the Software Engineer role at Apex Technologies. The base salary is $95,000 — $15,000 below your target of $110,000. The recruiter, Sarah Chen, is available now for a call. You have data supporting your range. This is your shot.",
@@ -62,6 +65,7 @@ const scenarioData: Record<string, ScenarioConfig> = {
     buttonText: "#0A0E17",
     characterName: "David Ortiz",
     characterRole: "Engineering Manager",
+    openingLine: "Hey, you wanted to meet. What's on your mind?",
     maxTurns: 6,
     briefing:
       "Your manager, David Ortiz, has been publicly dismissing your contributions in team standups for 3 weeks. It's affecting your reputation and morale. You've requested a 1:1. The goal: address the pattern directly, understand what's behind it, and establish a path forward — without burning the relationship.",
@@ -73,6 +77,8 @@ const scenarioData: Record<string, ScenarioConfig> = {
     buttonText: "#FFFFFF",
     characterName: "Dr. Patricia Walsh",
     characterRole: "Alumni Interviewer, Class of 2003",
+    openingLine:
+      "Welcome — it's great to meet you. I graduated in 2003, so I've been doing these interviews for about fifteen years now. Tell me a bit about yourself — not the resume version, but who you actually are.",
     maxTurns: 6,
     briefing:
       "You're in a 30-minute alumni interview for admission to your first-choice university. Your interviewer, Dr. Patricia Walsh (Class of 2003), will ask about your academic interests, extracurriculars, and why this school. Your application was strong — this interview seals it.",
@@ -84,6 +90,8 @@ const scenarioData: Record<string, ScenarioConfig> = {
     buttonText: "#FFFFFF",
     characterName: "Investor Panel",
     characterRole: "Apex Ventures — Marcus Webb, Priya Sharma, and Jin Lee",
+    openingLine:
+      "Alright. We've seen your deck. Before we get into numbers — help me understand why this market needs another SaaS tool right now. What's the actual pain you're solving that nobody else has?",
     maxTurns: 7,
     briefing:
       "You just finished your 5-minute pitch for your SaaS startup to a panel at Apex Ventures. You're asking for $2M seed. The three investors in the room are known for hard, fast questioning. They didn't look impressed during your pitch. Now it's Q&A time.",
@@ -95,6 +103,8 @@ const scenarioData: Record<string, ScenarioConfig> = {
     buttonText: "#FFFFFF",
     characterName: "Alex Rivera",
     characterRole: "Senior Engineer — Your Team",
+    openingLine:
+      "Hey, I'm glad you called this. The team is... not great right now. I'm getting messages from people who don't know what to say to the client. What are we doing?",
     maxTurns: 6,
     briefing:
       "Your team's last deploy introduced a critical bug that took down your company's largest client for 90 minutes. Revenue impact: $80K. It's 4:45 PM on a Friday. The team is shaken, leadership is asking for answers, and the client is demanding a post-mortem. You need to address your team first.",
@@ -414,14 +424,22 @@ export default function C3STSessionPage() {
       const restoredScores: TurnScore[] = Array.isArray(meta.turnScores)
         ? (meta.turnScores as TurnScore[])
         : [];
+      const fallbackOpeningLine =
+        typeof meta.openingLine === "string" && meta.openingLine
+          ? meta.openingLine
+          : scenario.openingLine;
+      const restoredHistory: ConversationTurn[] =
+        history.length > 0
+          ? history
+          : [{ role: "assistant", content: fallbackOpeningLine }];
 
       setSessionId(pendingResume.id);
-      setConversation(history);
+      setConversation(restoredHistory);
       setCharacterName(restoredName);
       setCharacterRole(restoredRole);
       setMaxTurns(restoredMaxTurns);
       setTurnScores(restoredScores);
-      setTurnNumber(Math.floor(history.length / 2));
+      setTurnNumber(Math.floor(restoredHistory.length / 2));
       setPendingResume(null);
       setPhase("simulation");
     } catch {
