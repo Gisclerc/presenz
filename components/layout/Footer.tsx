@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { PrivacyChoicesButton } from "./PrivacyChoicesButton";
 
 const footerLinks = {
   Platform: [
     { href: "/platform", label: "What is Presenz?" },
     { href: "/how-it-works", label: "How It Works" },
     { href: "/pricing", label: "Pricing" },
+    { href: "/faq", label: "FAQ" },
   ],
   Apps: [
     { href: "/products/landit", label: "Recruitment" },
@@ -13,11 +15,13 @@ const footerLinks = {
   ],
   Company: [
     { href: "/about", label: "About" },
+    { href: "/institutions", label: "Institutions" },
     { href: "/contact", label: "Contact" },
   ],
   Legal: [
     { href: "/privacy", label: "Privacy Policy" },
     { href: "/terms", label: "Terms of Service" },
+    { href: "/security", label: "Security" },
   ],
 };
 
@@ -31,8 +35,15 @@ export function Footer() {
         <div className="grid grid-cols-2 md:grid-cols-6 gap-8">
           {/* Brand */}
           <div className="col-span-2 md:col-span-2">
-            <Link href="/" className="inline-block max-w-full text-xl font-black text-clean tracking-tight">
-              <img src="/logo-white.png" alt="Presenz" className="h-14 w-auto max-w-full object-contain" />
+            <Link
+              href="/"
+              className="inline-block max-w-full text-xl font-black text-clean tracking-tight"
+            >
+              <img
+                src="/logo-white.png"
+                alt="Presenz"
+                className="h-14 w-auto max-w-full object-contain"
+              />
             </Link>
             <p className="text-edge text-sm mt-3 leading-relaxed">
               Perform When It Counts.
@@ -59,6 +70,11 @@ export function Footer() {
                     </Link>
                   </li>
                 ))}
+                {group === "Legal" && (
+                  <li>
+                    <PrivacyChoicesButton />
+                  </li>
+                )}
               </ul>
             </div>
           ))}

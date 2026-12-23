@@ -15,7 +15,24 @@ export const metadata: Metadata = {
   },
 };
 
-export default function ContactPage() {
+function sanitizeSubjectParam(raw: string | string[] | undefined): string {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof value !== "string") return "";
+  return value
+    .replace(/[\r\n\t\x00-\x1F\x7F]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 160);
+}
+
+export default async function ContactPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await searchParams;
+  const initialSubject = sanitizeSubjectParam(params.subject);
+
   return (
     <main className="min-h-screen bg-obsidian overflow-x-hidden">
       <Nav />
@@ -44,7 +61,7 @@ export default function ContactPage() {
             </p>
           </div>
 
-          <ContactFormClient />
+          <ContactFormClient initialSubject={initialSubject} />
         </div>
       </section>
 

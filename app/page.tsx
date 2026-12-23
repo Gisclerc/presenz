@@ -5,6 +5,7 @@ import { StatsSection } from "@/components/marketing/StatsSection";
 import { PlatformOverview } from "@/components/marketing/PlatformOverview";
 import { HowItWorksSection } from "@/components/marketing/HowItWorksSection";
 import { ThreePillarsSection } from "@/components/marketing/ThreePillarsSection";
+import { HomeFaqSection } from "@/components/marketing/HomeFaqSection";
 import { CTABanner } from "@/components/marketing/CTABanner";
 
 export default function HomePage() {
@@ -18,6 +19,7 @@ export default function HomePage() {
       <StatsSection />
       <PlatformOverview />
       <HowItWorksSection />
+      <HomeFaqSection />
       <CTABanner />
       <Footer />
     </main>

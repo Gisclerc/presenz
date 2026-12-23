@@ -9,14 +9,26 @@ const MAX_SUBJECT_LENGTH = 200;
 const MIN_DESCRIPTION_LENGTH = 10;
 const MAX_DESCRIPTION_LENGTH = 4000;
 
-export default function ContactFormClient() {
+interface ContactFormClientProps {
+  initialSubject?: string;
+}
+
+export default function ContactFormClient({
+  initialSubject = "",
+}: ContactFormClientProps) {
   const { data: session } = useSession();
   const userNameEdited = useRef(false);
   const userEmailEdited = useRef(false);
 
+  const sanitizedInitialSubject = initialSubject
+    .replace(/[\r\n\t\x00-\x1F\x7F]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 160);
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [subject, setSubject] = useState("");
+  const [subject, setSubject] = useState(sanitizedInitialSubject);
   const [description, setDescription] = useState("");
   const [website, setWebsite] = useState("");
 

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Nav } from "@/components/layout/Nav";
 import { Footer } from "@/components/layout/Footer";
 import { PricingCard } from "@/components/marketing/PricingCard";
@@ -117,12 +118,12 @@ export default function PricingPage() {
             counselor dashboards, usage analytics, and dedicated support.
             Starting at $15/seat/year.
           </p>
-          <a
-            href="mailto:hello@presenz.io"
+          <Link
+            href="/institutions"
             className="inline-flex items-center gap-2 bg-signal hover:bg-depth text-white font-semibold px-6 py-3 rounded-full transition-all duration-200 text-sm"
           >
-            Contact Us for Institutional Pricing
-          </a>
+            Explore Institutional Plans &amp; Request a Demo
+          </Link>
         </div>
       </section>
 
@@ -147,6 +148,14 @@ export default function PricingPage() {
               <p className="text-edge text-sm mt-4 leading-relaxed">{faq.a}</p>
             </details>
           ))}
+        </div>
+        <div className="mt-8 text-center">
+          <Link
+            href="/faq"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-signal hover:text-clean transition-colors"
+          >
+            Have more questions? View the full FAQ &rarr;
+          </Link>
         </div>
       </section>
 

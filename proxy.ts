@@ -20,9 +20,14 @@ const PUBLIC_PATHS = [
   "/",
   "/sign-in",
   "/sign-up",
+  "/forgot-password",
+  "/reset-password",
   "/pricing",
   "/platform",
   "/products",
+  "/faq",
+  "/institutions",
+  "/security",
   "/api/auth",        // Better-Auth API routes
   "/api/webhooks",    // Stripe webhook (must remain public)
   "/api/resonance",   // Public character manifest
@@ -33,6 +38,10 @@ const PUBLIC_PATHS = [
   "/og-image",
   "/manifest.json",
   "/apple-touch-icon",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/sitemap.xml",
+  "/robots.txt",
   "/about",
   "/contact",
   "/how-it-works",

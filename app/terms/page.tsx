@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Nav } from "@/components/layout/Nav";
 import { Footer } from "@/components/layout/Footer";
 
@@ -16,7 +17,7 @@ export default function TermsPage() {
       <div className="relative max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pt-40 pb-24">
         <h1 className="text-4xl font-black text-clean mb-2">Terms of Service</h1>
         <p className="text-edge text-sm mb-12">
-          Effective date: August 1, 2026 · Last updated: August 1, 2026
+          Effective date: August 1, 2026 · Last updated: December 23, 2026
         </p>
 
         <div className="space-y-8 text-edge leading-relaxed text-sm">
@@ -149,10 +150,20 @@ export default function TermsPage() {
           <section>
             <h2 className="text-xl font-bold text-clean mb-3">13. Contact</h2>
             <p>
-              Questions about these Terms? Contact us at{" "}
-              <a href="mailto:legal@presenz.io" className="text-signal hover:underline">
-                legal@presenz.io
-              </a>
+              Questions about these Terms? Email us at{" "}
+              <a
+                href="mailto:support@presenz.tech"
+                className="text-signal hover:underline"
+              >
+                support@presenz.tech
+              </a>{" "}
+              or submit an inquiry via our{" "}
+              <Link
+                href="/contact?subject=Terms+of+Service+Inquiry"
+                className="text-signal hover:underline"
+              >
+                Contact page
+              </Link>
               .
             </p>
           </section>

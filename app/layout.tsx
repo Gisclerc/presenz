@@ -1,9 +1,12 @@
 /**
  * Presenz — Root Layout
- * Migration 2026-08-09: Removed ClerkProvider (Better-Auth needs no provider wrapper)
+ * Better-Auth needs no client provider wrapper.
  */
 import type { Metadata, Viewport } from "next";
+import { CookieNotice } from "@/components/layout/CookieNotice";
 import "./globals.css";
+
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://presenz.tech";
 
 export const viewport: Viewport = {
   themeColor: "#0A0A0A",
@@ -17,33 +20,37 @@ export const metadata: Metadata = {
     template: "%s | Presenz",
   },
   description:
-    "Get the job. Own the room. Perform under pressure. The performance readiness platform for the generation that has everything to prove.",
+    "Get the job. Own the room. Perform under pressure. The AI performance readiness platform for Recruitment, Development, and Learning.",
   keywords: [
+    "Presenz",
     "interview prep",
+    "AI mock interviews",
     "speech coaching",
-    "performance training",
-    "AI coaching",
+    "paraverbal coaching",
+    "performance readiness platform",
     "Recruitment",
     "Development",
     "Learning",
     "career readiness",
-    "college interview",
+    "university career center",
+    "college interview prep",
     "presentation skills",
   ],
   authors: [{ name: "JDV Labs" }],
   creator: "JDV Labs",
   publisher: "Presenz",
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_APP_URL || "https://presenz.tech"
-  ),
+  metadataBase: new URL(APP_URL),
+  alternates: {
+    canonical: "./",
+  },
   openGraph: {
     type: "website",
     locale: "en_US",
-    url: process.env.NEXT_PUBLIC_APP_URL || "https://presenz.tech",
+    url: APP_URL,
     siteName: "Presenz",
     title: "Presenz — Perform When It Counts",
     description:
-      "Get the job. Own the room. Perform under pressure. The performance readiness platform built for the generation that has everything to prove.",
+      "Get the job. Own the room. Perform under pressure. Train across Recruitment, Development, and Learning during Free Beta.",
     images: [
       {
         url: "/og-image.jpg",
@@ -57,7 +64,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Presenz — Perform When It Counts",
     description:
-      "Get the job. Own the room. Perform under pressure.",
+      "Get the job. Own the room. Perform under pressure. Free Beta at presenz.tech.",
     images: ["/og-image.jpg"],
   },
   robots: {
@@ -73,6 +80,43 @@ export const metadata: Metadata = {
   },
 };
 
+const structuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://presenz.tech/#organization",
+      name: "Presenz",
+      url: "https://presenz.tech",
+      logo: "https://presenz.tech/icon-512.png",
+      email: "support@presenz.tech",
+      parentOrganization: {
+        "@type": "Organization",
+        name: "JDV Labs",
+      },
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://presenz.tech/#application",
+      name: "Presenz",
+      applicationCategory: "EducationalApplication",
+      operatingSystem: "Web",
+      url: "https://presenz.tech",
+      description:
+        "AI performance readiness platform unifying Recruitment (mock interviews), Development (voice and paraverbal coaching), and Learning (high-stakes scenario simulations).",
+      offers: {
+        "@type": "Offer",
+        price: "0",
+        priceCurrency: "USD",
+        description: "Free Beta Access",
+      },
+      publisher: {
+        "@id": "https://presenz.tech/#organization",
+      },
+    },
+  ],
+};
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -81,22 +125,27 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-          <link rel="preconnect" href="https://fonts.googleapis.com" />
-          <link
-            rel="preconnect"
-            href="https://fonts.gstatic.com"
-            crossOrigin="anonymous"
-          />
-          <link
-            href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&display=swap"
-            rel="stylesheet"
-          />
-          <link rel="icon" href="/favicon.ico" sizes="any" />
-          <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-          <link rel="manifest" href="/manifest.json" />
-        </head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link
+          rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossOrigin="anonymous"
+        />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&display=swap"
+          rel="stylesheet"
+        />
+        <link rel="icon" href="/favicon.ico" sizes="any" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+        <link rel="manifest" href="/manifest.json" />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+        />
+      </head>
       <body className="bg-obsidian text-clean antialiased">
         {children}
+        <CookieNotice />
       </body>
     </html>
   );

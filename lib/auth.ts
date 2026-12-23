@@ -27,8 +27,8 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { db } from "./db";
 import { presenzUserProfiles } from "./db/schema";
+import { sendPasswordResetEmail } from "./email";
 import { eq } from "drizzle-orm";
-import crypto from "crypto";
 
 // Helper: detect .edu email domains
 function isEduEmail(email: string): boolean {
@@ -67,6 +67,26 @@ export const auth = betterAuth({
     enabled: true,
     // Require email verification for new signups
     requireEmailVerification: false, // Set to true when email sending is configured
+    async sendResetPassword({ user, url }) {
+      try {
+        const result = await sendPasswordResetEmail({
+          toEmail: user.email,
+          toName: user.name,
+          resetUrl: url,
+        });
+        if (!result.sent) {
+          console.error(
+            "[better-auth] Password reset email failed:",
+            result.error || "Unknown email delivery error"
+          );
+        }
+      } catch (err) {
+        console.error(
+          "[better-auth] Password reset email error:",
+          err instanceof Error ? err.message : "Unknown error"
+        );
+      }
+    },
   },
 
   // Social providers (enabled only when credentials are configured)

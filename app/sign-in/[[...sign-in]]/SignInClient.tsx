@@ -129,8 +129,22 @@ export default function SignInClient({
               />
             </div>
             <div>
-              <label className="block text-edge text-sm mb-1.5">Password</label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label
+                  htmlFor="signin-password"
+                  className="block text-edge text-sm"
+                >
+                  Password
+                </label>
+                <Link
+                  href="/forgot-password"
+                  className="text-xs font-medium text-signal hover:text-clean transition-colors"
+                >
+                  Forgot password?
+                </Link>
+              </div>
               <input
+                id="signin-password"
                 type="password"
                 required
                 value={password}

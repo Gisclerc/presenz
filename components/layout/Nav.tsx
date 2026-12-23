@@ -28,6 +28,7 @@ const navLinks: Array<{
     signedInHref: "/dashboard/learning",
     label: "Learning",
   },
+  { href: "/institutions", label: "Institutions" },
   { href: "/pricing", label: "Pricing" },
 ];
 
@@ -86,7 +87,7 @@ export function Nav() {
             </Link>
 
             {/* Desktop Nav */}
-            <div className="hidden md:flex items-center gap-8">
+            <div className="hidden md:flex items-center gap-5 lg:gap-7">
               {navLinks.map((link) => {
                 const resolvedHref =
                   isSignedIn && link.signedInHref
@@ -97,7 +98,7 @@ export function Nav() {
                   <Link
                     key={link.href}
                     href={resolvedHref}
-                    className={`text-sm font-medium transition-colors hover:text-signal ${
+                    className={`text-sm font-medium whitespace-nowrap transition-colors hover:text-signal ${
                       active ? "text-signal" : "text-edge"
                     }`}
                   >
