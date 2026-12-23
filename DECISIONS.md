@@ -27,3 +27,30 @@ Presenz currently provides audio/transcript analysis across Recruitment (`landit
 3. **Device-Local Compressed Playback:** Client-side `MediaRecorder` compression (`~350 kbps` video + `48 kbps` audio) stored in IndexedDB (`presenz-recordings-db`) with LRU quota management, Download, Delete, and clickable cue timestamps that seek directly to that moment in playback.
 4. **All 3 Modules + Session History:** Enabled across Recruitment, Development, Learning, and `/dashboard/sessions/[sessionId]`.
 5. **Upgraded Presenz Brain (`lib/nonverbal-brain.ts`):** Synthesizes SHRM/NACE HR interview rubrics, TED/Toastmasters delivery mastery, behavioral baseline/pacifying cluster analysis + FACS facial coding (open-science guardrail, zero lie-detection pseudoscience), and consultative sales/negotiation paraverbal authority.
+
+---
+
+## DEC-002: Zero-Login Homepage "Introduce Yourself" 30-Second Video & Audio Demo (`/#try-demo`)
+- **Date:** 2026-12-23
+- **Status:** Approved by Founder (Option A Locked)
+- **Task Weight:** Standard / Heavy (Full 9-Gate Verification Protocol)
+
+### Context & Problem
+First-time visitors on the Presenz homepage need an immediate, zero-login way to experience Presenz's live vocal and visual presence coaching before signing up. A public interactive demo must deliver real multimodal AI ratings in seconds while enforcing strict visitor privacy (zero raw video uploads or server retention), staying comfortably inside Vercel's request size limits, preventing unauthenticated API abuse, and working reliably across desktop and mobile browsers—including visitors without cameras or microphones.
+
+### Verified Evidence
+- `lib/gemini.ts` already supports single-pass multimodal `inlineData` (audio + JPEG keyframes) on `gemini-2.5-flash` with JSON output parsing (`parseGeminiJson`).
+- `proxy.ts` passes `/api/*` directly to route handlers, enabling a dedicated public endpoint (`POST /api/demo/intro-rate`) with self-contained origin, honeypot, and database rate-limit enforcement.
+- `app/api/landit/transcribe/route.ts` establishes cross-browser audio MIME normalization (`video/mp4`, `audio/x-m4a`, `audio/m4a` -> `audio/mp4`; `video/webm` -> `audio/webm`) needed for Safari, iOS, Android, and desktop Chrome/Edge/Firefox.
+- `app/api/orate/analyze/route.ts` establishes deterministic server-side speech telemetry (`wordCount`, `wpm`, `pacingVerdict`, strict and contextual filler detection).
+
+### Alternatives Evaluated
+1. **Option A — Ephemeral 5 JPEG Keyframes + Compressed Audio Single-Pass Gemini 2.5 Flash Rating (Selected):** Capture local video+audio in the browser strictly for local-only playback (`URL.createObjectURL`, revoked on reset/unmount), record a separate lightweight `48 kbps` audio-only stream (~150–400 KB), sample up to 5 compressed JPEG keyframes (`480px` width, `q=0.62`, <= 900 KB total base64), and evaluate everything in one Gemini 2.5 Flash call alongside deterministic server-side vocal telemetry. Zero raw video leaves the browser; zero audio, frames, or transcripts are persisted on the server.
+2. **Option B — Full Raw Video Upload & Server/Cloud Processing:** Higher upload latency, >4.5 MB serverless payload risk, cloud media storage/TTL complexity, and heightened privacy friction for unauthenticated homepage visitors.
+
+### Locked Decisions
+1. **Homepage Integration:** Mount `<IntroDemoSection />` (`id="try-demo"`) on `/` between `<HowItWorksSection />` and `<HomeFaqSection />`, linked directly from a secondary hero CTA (`Try 30-Sec Intro Demo`).
+2. **Ephemeral Single-Pass Multimodal API (`POST /api/demo/intro-rate`):** Accepts 3–35s compressed audio (<= 2.2 MB decoded) and optional 0–5 JPEG keyframes (<= 900 KB base64 total); returns verbatim transcript, deterministic speech metrics, 4-dimension scores (marking visual dimensions `null` in audio-only mode), actionable coaching, and a rewritten opening hook.
+3. **Zero Raw Video Upload & Zero Retention:** Raw video never leaves the visitor's browser; replay uses a local Blob URL only. Server never stores audio, images, or transcripts.
+4. **Anti-Abuse Controls:** Origin allowlist (`presenz.tech`, `www.presenz.tech`, `*.vercel.app`, `localhost`), silent honeypot (`website`), and Neon Postgres IP rate limit (`presenz_demo_rate_limits`) using salted SHA-256 hashed IPs capped at 3 successful demos per 24 hours (invalid `400` and silent `422` requests do not burn quota).
+5. **Graceful Hardware & Permission Fallbacks:** First-class `Audio-Only Mode` and a clearly badged `Preview Sample Rating` mode ensure visitors with denied permissions or no webcam/mic can immediately inspect the full Presenz coaching experience.

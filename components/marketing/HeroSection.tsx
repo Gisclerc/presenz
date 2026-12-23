@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Video } from "lucide-react";
 import { useSession } from "@/lib/auth-client";
 
 export function HeroSection() {
@@ -69,6 +69,13 @@ export function HeroSection() {
             />
           </Link>
 
+          <a
+            href="#try-demo"
+            className="inline-flex items-center justify-center gap-2 bg-chamber/80 hover:bg-chamber border border-edge/20 hover:border-signal/50 text-clean font-semibold text-base px-7 py-4 rounded-full transition-all duration-200 backdrop-blur-sm w-full sm:w-auto"
+          >
+            <Video size={18} className="text-signal" aria-hidden="true" />
+            Try 30-Sec Intro Demo
+          </a>
         </div>
 
         {/* Micro-copy */}
