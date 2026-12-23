@@ -11,6 +11,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { UserMenu } from "@/components/auth/UserMenu";
 import { DashboardNav } from "@/components/dashboard/DashboardNav";
+import { getAdminAccess } from "@/lib/admin";
 import {
   MODULE_FOCUS_COOKIE,
   parseFocusCookie,
@@ -28,6 +29,9 @@ export default async function DashboardLayout({
     headers: await headers(),
   });
   const userId = session?.user?.id || null;
+  const isAdmin = userId
+    ? await getAdminAccess(userId, session?.user?.email)
+    : false;
 
   let initialFocusedModule: ModuleId | null = null;
   let initialIsAllThree = false;
@@ -106,6 +110,7 @@ export default async function DashboardLayout({
           userId={userId}
           initialFocusedModule={initialFocusedModule}
           initialIsAllThree={initialIsAllThree}
+          isAdmin={isAdmin}
         />
       </div>
 

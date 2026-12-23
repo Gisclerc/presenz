@@ -34,6 +34,7 @@ const PUBLIC_PATHS = [
   "/manifest.json",
   "/apple-touch-icon",
   "/about",
+  "/contact",
   "/how-it-works",
   "/privacy",
   "/terms",

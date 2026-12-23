@@ -31,12 +31,14 @@ interface DashboardNavProps {
   userId?: string | null;
   initialFocusedModule?: ModuleId | null;
   initialIsAllThree?: boolean;
+  isAdmin?: boolean;
 }
 
 export function DashboardNav({
   userId = null,
   initialFocusedModule = null,
   initialIsAllThree = false,
+  isAdmin = false,
 }: DashboardNavProps) {
   const pathname = usePathname();
   const [focusedModule, setFocusedModule] = useState<ModuleId | null>(
@@ -66,9 +68,20 @@ export function DashboardNav({
     return pathname.startsWith(href);
   };
 
+  const visibleNavItems: NavItem[] = isAdmin
+    ? [
+        ...navItems,
+        {
+          href: "/dashboard/admin",
+          label: "Admin",
+          color: "#F59E0B",
+        },
+      ]
+    : navItems;
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-12 flex items-center gap-1.5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      {navItems.map((item) => {
+      {visibleNavItems.map((item) => {
         const isDimmed =
           Boolean(item.moduleId) &&
           focusedModule !== null &&
