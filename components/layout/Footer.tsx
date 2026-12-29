@@ -15,7 +15,7 @@ const footerLinks = {
   ],
   Company: [
     { href: "/about", label: "About" },
-    { href: "/institutions", label: "Institutions" },
+    { href: "/institutions", label: "For Teams" },
     { href: "/contact", label: "Contact" },
   ],
   Legal: [

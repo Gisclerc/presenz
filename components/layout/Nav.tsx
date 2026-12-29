@@ -28,7 +28,7 @@ const navLinks: Array<{
     signedInHref: "/dashboard/learning",
     label: "Learning",
   },
-  { href: "/institutions", label: "Institutions" },
+  { href: "/institutions", label: "For Teams" },
   { href: "/pricing", label: "Pricing" },
 ];
 

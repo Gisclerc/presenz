@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   AlertCircle,
   Building2,
   CheckCircle2,
+  Info,
   Loader2,
   Send,
 } from "lucide-react";
@@ -167,7 +169,7 @@ export default function InstitutionInquiryForm() {
 
   return (
     <div className="bg-chamber/90 border border-edge/15 rounded-2xl p-5 sm:p-8 md:p-10 shadow-2xl shadow-black/40">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-6 mb-6 border-b border-edge/10">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-5 mb-5 border-b border-edge/10">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-signal/15 border border-signal/30 flex items-center justify-center shrink-0">
             <Building2 className="w-4 h-4 text-signal" aria-hidden="true" />
@@ -184,6 +186,27 @@ export default function InstitutionInquiryForm() {
         <span className="text-xs font-semibold text-cleared bg-cleared/10 border border-cleared/25 rounded-full px-3 py-1">
           From $15/seat/year
         </span>
+      </div>
+
+      {/* Inline Buyer vs. Individual Clarification Banner */}
+      <div className="flex items-start gap-2.5 rounded-xl bg-obsidian/85 border border-signal/30 px-4 py-3 mb-6 text-xs sm:text-sm text-edge leading-relaxed">
+        <Info
+          className="w-4 h-4 text-signal shrink-0 mt-0.5"
+          aria-hidden="true"
+        />
+        <p>
+          <span className="text-clean font-semibold">
+            Partnerships &amp; Group Licensing Inquiry
+          </span>{" "}
+          — This form sends a message to our team (not an AI interviewer).
+          Preparing for your own interview?{" "}
+          <Link
+            href="/sign-up"
+            className="text-signal hover:text-clean font-semibold underline underline-offset-4 transition-colors whitespace-nowrap"
+          >
+            Start Free in Recruitment →
+          </Link>
+        </p>
       </div>
 
       <form onSubmit={handleSubmit} noValidate className="space-y-5">
@@ -322,7 +345,7 @@ export default function InstitutionInquiryForm() {
             htmlFor="inst-message"
             className="block text-xs font-semibold uppercase tracking-wider text-edge mb-2"
           >
-            Cohort Goals &amp; Timeline
+            Team / Cohort Licensing Details
           </label>
           <textarea
             id="inst-message"
@@ -330,7 +353,7 @@ export default function InstitutionInquiryForm() {
             minLength={10}
             maxLength={3000}
             rows={4}
-            placeholder="Tell us about your students or team, target launch window, and which Presenz pillars matter most (Recruitment, Development, Learning)..."
+            placeholder="e.g., We want to pilot Presenz for 120 graduating seniors ahead of spring recruiting starting next month..."
             value={message}
             onChange={(e) => {
               setMessage(e.target.value);

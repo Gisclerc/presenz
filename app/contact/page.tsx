@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { Sparkles } from "lucide-react";
 import { Nav } from "@/components/layout/Nav";
 import { Footer } from "@/components/layout/Footer";
 import ContactFormClient from "./ContactFormClient";
@@ -59,6 +61,23 @@ export default async function ContactPage({
               Have a question, feedback, or need support? Send us a message and
               our team will respond directly.
             </p>
+          </div>
+
+          {/* Compact Helper Bar for Solo Testers */}
+          <div className="mb-6 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-xl bg-chamber/80 border border-signal/25 px-4 py-3 text-center text-xs sm:text-sm text-edge">
+            <Sparkles
+              className="w-4 h-4 text-signal shrink-0"
+              aria-hidden="true"
+            />
+            <span>
+              Looking to start a mock interview or speaking session yourself?{" "}
+              <Link
+                href="/sign-up"
+                className="text-signal hover:text-clean font-semibold underline underline-offset-4 transition-colors whitespace-nowrap"
+              >
+                Launch Free Beta Practice →
+              </Link>
+            </span>
           </div>
 
           <ContactFormClient initialSubject={initialSubject} />

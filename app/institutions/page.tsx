@@ -3,11 +3,14 @@ import Link from "next/link";
 import {
   ArrowRight,
   Briefcase,
+  Building2,
   CheckCircle2,
   GraduationCap,
+  Info,
   Mic,
   ShieldCheck,
   Sparkles,
+  UserCheck,
   Users,
   Zap,
 } from "lucide-react";
@@ -16,13 +19,16 @@ import { Footer } from "@/components/layout/Footer";
 import InstitutionInquiryForm from "./InstitutionInquiryForm";
 
 export const metadata: Metadata = {
-  title: "For Universities, Schools & Teams",
+  title: "For Teams & Institutions",
   description:
-    "Deploy Presenz across university career centers, high schools, workforce programs, and corporate L&D teams. Three-pillar AI readiness starting at $15/seat/year.",
+    "Deploy Presenz across corporate L&D teams, university career centers, high schools, and workforce programs. Three-pillar AI readiness starting at $15/seat/year.",
+  alternates: {
+    canonical: "https://presenz.tech/institutions",
+  },
   openGraph: {
-    title: "Presenz for Universities, Schools & Teams",
+    title: "Presenz for Teams & Institutions",
     description:
-      "Scale interview readiness, paraverbal voice coaching, and high-stakes simulations across your entire cohort starting at $15/seat/year.",
+      "Scale interview readiness, paraverbal voice coaching, and high-stakes simulations across your entire team or cohort starting at $15/seat/year.",
     url: "https://presenz.tech/institutions",
   },
 };
@@ -100,7 +106,7 @@ export default function InstitutionsPage() {
           <div className="inline-flex items-center gap-2 bg-chamber/80 border border-signal/25 rounded-full px-4 py-1.5 mb-6 backdrop-blur-sm">
             <span className="w-1.5 h-1.5 rounded-full bg-signal animate-pulse" />
             <span className="text-xs font-semibold text-edge tracking-widest uppercase">
-              Universities · Schools · Workforce · Teams
+              For Teams &amp; Institutions · Schools · Workforce
             </span>
           </div>
 
@@ -134,6 +140,66 @@ export default function InstitutionsPage() {
               <ShieldCheck size={18} aria-hidden="true" />
               Review Data Safeguards
             </Link>
+          </div>
+
+          {/* What This Page Is For — Buyer vs. Individual Callout */}
+          <div className="mt-10 text-left rounded-2xl bg-chamber/85 border border-signal/30 p-5 sm:p-6 backdrop-blur-sm shadow-xl shadow-black/30">
+            <div className="flex items-center gap-2 mb-4 pb-3 border-b border-edge/10">
+              <Info className="w-4 h-4 text-signal shrink-0" aria-hidden="true" />
+              <span className="text-xs font-bold uppercase tracking-widest text-signal">
+                What This Page Is For
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+              {/* Organization Buyers */}
+              <div className="rounded-xl bg-obsidian/70 border border-edge/10 p-4 sm:p-5 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center gap-2 mb-2">
+                    <Building2
+                      className="w-4 h-4 text-signal shrink-0"
+                      aria-hidden="true"
+                    />
+                    <h2 className="text-sm sm:text-base font-bold text-clean">
+                      For Teams, Schools &amp; Organization Buyers
+                    </h2>
+                  </div>
+                  <p className="text-edge text-sm leading-relaxed">
+                    This page is for career centers, universities, workforce
+                    programs, and company leaders purchasing group access or
+                    setting up a team pilot.
+                  </p>
+                </div>
+              </div>
+
+              {/* Solo Interviewees */}
+              <div className="rounded-xl bg-obsidian/85 border border-cleared/30 p-4 sm:p-5 flex flex-col justify-between gap-4">
+                <div>
+                  <div className="flex items-center gap-2 mb-2">
+                    <UserCheck
+                      className="w-4 h-4 text-cleared shrink-0"
+                      aria-hidden="true"
+                    />
+                    <h2 className="text-sm sm:text-base font-bold text-clean">
+                      Practicing for an interview yourself?
+                    </h2>
+                  </div>
+                  <p className="text-edge text-sm leading-relaxed">
+                    You don&apos;t need to submit the inquiry form below —
+                    create a free account to launch AI Mock Interviews in
+                    Recruitment right away.
+                  </p>
+                </div>
+                <div>
+                  <Link
+                    href="/sign-up"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-full bg-signal hover:bg-depth text-white text-sm font-semibold transition-all duration-200 hover:shadow-lg hover:shadow-signal/25"
+                  >
+                    Start Individual Practice Free →
+                  </Link>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
