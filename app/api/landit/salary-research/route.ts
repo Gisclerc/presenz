@@ -6,6 +6,7 @@ import {
   isGeminiConfigured,
   parseGeminiJson,
 } from "@/lib/gemini";
+import { logUserActivity } from "@/lib/activity";
 
 // MANDATORY disclaimer — non-negotiable, always returned
 const MANDATORY_DISCLAIMER =
@@ -88,6 +89,14 @@ Provide salary range estimates for this role.`;
         { status: 500 }
       );
     }
+
+    await logUserActivity({
+      userId,
+      module: "recruitment",
+      service: "salary_research",
+      action: "researched",
+      title: `${jobTitle} · ${city} (${experienceLevel})`,
+    });
 
     return NextResponse.json({
       ...salaryData,

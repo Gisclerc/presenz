@@ -56,6 +56,8 @@ interface MessageCounts {
 
 interface AdminMessagesClientProps {
   adminEmail: string;
+  embedded?: boolean;
+  onUnreadCountChange?: (count: number) => void;
 }
 
 function formatTimestamp(iso: string): string {
@@ -88,6 +90,8 @@ function getStatusLabel(status: MessageStatus): string {
 
 export default function AdminMessagesClient({
   adminEmail,
+  embedded = false,
+  onUnreadCountChange,
 }: AdminMessagesClientProps) {
   const [messages, setMessages] = useState<ContactMessage[]>([]);
   const [counts, setCounts] = useState<MessageCounts>({
@@ -152,15 +156,15 @@ export default function AdminMessagesClient({
         }
 
         const nextMessages = data.messages ?? [];
+        const nextCounts = data.counts ?? {
+          total: nextMessages.length,
+          new: 0,
+          replied: 0,
+          closed: 0,
+        };
         setMessages(nextMessages);
-        setCounts(
-          data.counts ?? {
-            total: nextMessages.length,
-            new: 0,
-            replied: 0,
-            closed: 0,
-          }
-        );
+        setCounts(nextCounts);
+        onUnreadCountChange?.(nextCounts.new);
         setEmailConfigured(Boolean(data.emailConfigured));
         if (data.fromEmail) setFromEmail(data.fromEmail);
         if (data.notifyEmail) setNotifyEmail(data.notifyEmail);
@@ -180,7 +184,7 @@ export default function AdminMessagesClient({
         setRefreshing(false);
       }
     },
-    []
+    [onUnreadCountChange]
   );
 
   useEffect(() => {
@@ -282,45 +286,77 @@ export default function AdminMessagesClient({
   ];
 
   return (
-    <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 min-w-0">
+    <div
+      className={
+        embedded
+          ? "relative z-10 min-w-0"
+          : "relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 min-w-0"
+      }
+    >
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
-        <div className="min-w-0">
-          <div className="inline-flex items-center gap-2 rounded-full bg-alert/15 border border-alert/35 px-3 py-1 mb-3">
-            <Shield className="w-3.5 h-3.5 text-alert" aria-hidden="true" />
-            <span className="text-[11px] font-bold tracking-widest uppercase text-alert">
-              ADMIN CONSOLE
-            </span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-clean tracking-tight">
-            User Messages
-          </h1>
-          <p className="text-edge text-sm mt-1.5 leading-relaxed break-words">
+      {embedded ? (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+          <p className="text-edge text-xs sm:text-sm leading-relaxed break-words">
             Alerts route to{" "}
             <span className="text-clean font-medium">{notifyEmail}</span> ·
             Replies send from{" "}
             <span className="text-signal font-medium">
               support@presenz.tech
             </span>
-            {adminEmail ? (
-              <span className="text-edge/60"> · Signed in as {adminEmail}</span>
-            ) : null}
           </p>
-        </div>
 
-        <button
-          type="button"
-          onClick={() => void fetchMessages(statusFilter, true)}
-          disabled={refreshing || loading}
-          className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-chamber border border-edge/20 hover:border-signal/50 text-clean text-sm font-semibold transition-colors disabled:opacity-60 w-full sm:w-auto shrink-0"
-        >
-          <RefreshCw
-            className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`}
-            aria-hidden="true"
-          />
-          {refreshing ? "Refreshing…" : "Refresh"}
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={() => void fetchMessages(statusFilter, true)}
+            disabled={refreshing || loading}
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-chamber border border-edge/20 hover:border-signal/50 text-clean text-sm font-semibold transition-colors disabled:opacity-60 w-full sm:w-auto shrink-0"
+          >
+            <RefreshCw
+              className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+            {refreshing ? "Refreshing…" : "Refresh"}
+          </button>
+        </div>
+      ) : (
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+          <div className="min-w-0">
+            <div className="inline-flex items-center gap-2 rounded-full bg-alert/15 border border-alert/35 px-3 py-1 mb-3">
+              <Shield className="w-3.5 h-3.5 text-alert" aria-hidden="true" />
+              <span className="text-[11px] font-bold tracking-widest uppercase text-alert">
+                ADMIN CONSOLE
+              </span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-black text-clean tracking-tight">
+              User Messages
+            </h1>
+            <p className="text-edge text-sm mt-1.5 leading-relaxed break-words">
+              Alerts route to{" "}
+              <span className="text-clean font-medium">{notifyEmail}</span> ·
+              Replies send from{" "}
+              <span className="text-signal font-medium">
+                support@presenz.tech
+              </span>
+              {adminEmail ? (
+                <span className="text-edge/60"> · Signed in as {adminEmail}</span>
+              ) : null}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void fetchMessages(statusFilter, true)}
+            disabled={refreshing || loading}
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-chamber border border-edge/20 hover:border-signal/50 text-clean text-sm font-semibold transition-colors disabled:opacity-60 w-full sm:w-auto shrink-0"
+          >
+            <RefreshCw
+              className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+            {refreshing ? "Refreshing…" : "Refresh"}
+          </button>
+        </div>
+      )}
 
       {/* Non-blocking amber info banner when Resend is not yet configured */}
       {!loading && !emailConfigured && (

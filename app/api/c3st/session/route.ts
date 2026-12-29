@@ -8,6 +8,7 @@ import {
   type GeminiMessage,
 } from "@/lib/gemini";
 import { pool } from "@/lib/db";
+import { logUserActivity } from "@/lib/activity";
 import { buildC3STContext, type C3STIntakeData } from "@/lib/intake-context";
 
 export const maxDuration = 60; // Allow up to 60s for final-turn triple Gemini calls
@@ -906,6 +907,32 @@ USER'S LATEST RESPONSE (the one to evaluate):
                 readinessErr
               );
             }
+
+            const startedAtMs =
+              typeof existingMetadata.startedAt === "string"
+                ? new Date(existingMetadata.startedAt).getTime()
+                : NaN;
+            const computedDuration = Number.isFinite(startedAtMs)
+              ? Math.min(
+                  7200,
+                  Math.max(0, Math.round((Date.now() - startedAtMs) / 1000))
+                )
+              : null;
+
+            await logUserActivity({
+              userId,
+              module: "learning",
+              service: "learning_simulation",
+              action: "completed",
+              title: persona.title,
+              score: finalScore,
+              durationSeconds: computedDuration,
+              metadata: {
+                sessionId,
+                scenarioId,
+                ...(debrief?.grade ? { grade: debrief.grade } : {}),
+              },
+            });
           }
         }
       }

@@ -54,3 +54,28 @@ First-time visitors on the Presenz homepage need an immediate, zero-login way to
 3. **Zero Raw Video Upload & Zero Retention:** Raw video never leaves the visitor's browser; replay uses a local Blob URL only. Server never stores audio, images, or transcripts.
 4. **Anti-Abuse Controls:** Origin allowlist (`presenz.tech`, `www.presenz.tech`, `*.vercel.app`, `localhost`), silent honeypot (`website`), and Neon Postgres IP rate limit (`presenz_demo_rate_limits`) using salted SHA-256 hashed IPs capped at 3 successful demos per 24 hours (invalid `400` and silent `422` requests do not burn quota).
 5. **Graceful Hardware & Permission Fallbacks:** First-class `Audio-Only Mode` and a clearly badged `Preview Sample Rating` mode ensure visitors with denied permissions or no webcam/mic can immediately inspect the full Presenz coaching experience.
+
+---
+
+## DEC-003: Super-Admin Executive Console (3-Tab Analytics, User Progress & Messages) + Service-Level Activity Telemetry
+- **Date:** 2026-12-29
+- **Status:** Approved by Founder (Option A Locked)
+- **Task Weight:** Standard / Heavy (Full 9-Gate Verification Protocol)
+
+### Context & Problem
+`/dashboard/admin` previously only surfaced the Contact Messages inbox, leaving the founder without visibility into platform-wide adoption, daily sign-up and practice velocity, individual user timelines, or which Recruitment, Development, and Learning services users actually accessed. Additionally, `getAdminAccess` allowed `enterprise_admin` profiles to access platform-wide `/dashboard/admin` and `/api/admin/*` endpoints, which would expose cross-tenant user data once analytics were added.
+
+### Verified Evidence
+- Existing Neon PostgreSQL tables (`user`, `presenz_user_profiles`, `presenz_sessions`, `presenz_resume_analyses`, `presenz_speech_metrics`, `presenz_readiness_history`, `presenz_module_preferences`, `presenz_contact_messages`) already hold rich historical session, resume, speech, readiness, and messaging records.
+- Stateless AI utility endpoints (`cover-letter`, `salary-research`, and standalone `visual/analyze`) did not previously persist lightweight usage events, leaving blind spots in service adoption reporting.
+- `lib/admin.ts` already defines `isAdminEmail(email)` (`gmorisset@jdvlabs.tech` + `ADMIN_EMAILS`) and an idempotent table bootstrap pattern (`ensureContactTables`).
+
+### Alternatives Evaluated
+1. **Option A — 3-Tab Super-Admin Executive Console + Lightweight `presenz_user_activity` Event Table + Historical Synthesis (Selected):** Upgrade `/dashboard/admin` into 3 tabs (`Overview & Analytics`, `Users & Progress`, `Messages`), introduce a non-blocking, privacy-safe `presenz_user_activity` table for service-level actions (no noisy clickstream tracking, no raw resumes/audio/secrets), synthesize & deduplicate against existing Neon tables retroactively, render zero-bloat pure SVG charts, and lock `/dashboard/admin` + `/api/admin/*` strictly to Platform Super Admins (`isAdminEmail`).
+2. **Option B — Third-Party Analytics SDK (PostHog / Mixpanel) + Separate Admin Micro-App:** Introduces external vendor lock-in, third-party PII egress, client-side ad-blocker blind spots, and higher integration complexity without retroactive historical Neon synthesis.
+
+### Locked Decisions
+1. **Strict Platform Super Admin Isolation:** `getAdminAccess(userId, email)` in `lib/admin.ts` strictly enforces `isAdminEmail(email)` (`gmorisset@jdvlabs.tech` + `ADMIN_EMAILS`). External `enterprise_admin` accounts cannot access `/dashboard/admin` or `/api/admin/*`.
+2. **Service-Level Activity Log (`lib/activity.ts`):** Idempotently provisions `presenz_user_activity` and exposes a non-blocking `logUserActivity()` helper wrapped in `try/catch` (never breaks user requests, caps titles to 160 chars, strips sensitive payloads) wired into Cover Letter, Salary Research, Resume Analysis, Mock Interview (start/complete), Speech Drill, Learning Simulation, Visual Analysis, and Module Preferences, with account-deletion cleanup in `DELETE /api/user/account`.
+3. **Retroactive Deduplicated Analytics APIs:** `GET /api/admin/analytics?range=7d|30d|all` and `GET /api/admin/users/[userId]` synthesize historical Neon records alongside `presenz_user_activity` with deterministic session/timestamp deduplication so no service action is double-counted.
+4. **Flagship 3-Tab Admin Console UI:** `Overview & Analytics` (range switcher, 5 KPI cards, pure SVG stacked daily timeline, service adoption breakdown, clickable recent activity), `Users & Progress` (search/filter/sort, RFC-4180 CSV export, responsive roster, individual slide-over drawer with pure SVG score progression chart and filterable chronological timeline), and `Messages` (embedded `AdminMessagesClient` with synced live unread count).

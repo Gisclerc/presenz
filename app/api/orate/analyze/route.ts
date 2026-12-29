@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { generateGeminiText, parseGeminiJson } from "@/lib/gemini";
 import { pool } from "@/lib/db";
+import { logUserActivity } from "@/lib/activity";
 import { buildOrateContext, type OrateIntakeData } from "@/lib/intake-context";
 
 export const maxDuration = 60;
@@ -513,6 +514,28 @@ For context: ${drillType === "Investor Pitch" ? "This is a pitch context — str
   } catch (dbErr) {
     console.error("[orate/analyze] DB error:", dbErr);
   }
+
+  // ─── Log service-level activity (non-blocking) ────────────────────────────
+  await logUserActivity({
+    userId,
+    module: "development",
+    service: "speech_drill",
+    action: "completed",
+    title:
+      typeof topic === "string" && topic.trim()
+        ? topic.trim()
+        : typeof drillType === "string" && drillType.trim()
+        ? drillType.trim()
+        : "Speech Drill",
+    score: aiAnalysis.overallScore,
+    durationSeconds: duration,
+    metadata: {
+      ...(sessionId ? { sessionId } : {}),
+      wpm,
+      fillerCount: fillerData.total,
+      drillType,
+    },
+  });
 
   // ─── Return result ─────────────────────────────────────────────────────────
   return NextResponse.json({

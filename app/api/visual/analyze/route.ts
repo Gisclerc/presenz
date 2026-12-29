@@ -13,6 +13,7 @@ import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { pool } from "@/lib/db";
+import { logUserActivity, mapDbModuleToActivityModule } from "@/lib/activity";
 import {
   generateGeminiText,
   isGeminiConfigured,
@@ -244,6 +245,23 @@ export async function POST(req: NextRequest) {
         );
       }
     }
+
+    await logUserActivity({
+      userId,
+      module: mapDbModuleToActivityModule(targetModule),
+      service: "visual_analysis",
+      action: "analyzed",
+      title: topicOrRole?.trim() || "Visual Presence Check",
+      score: analysis.overallScore,
+      durationSeconds:
+        typeof durationSeconds === "number" && Number.isFinite(durationSeconds)
+          ? Math.max(0, Math.round(durationSeconds))
+          : null,
+      metadata: {
+        ...(sessionId ? { sessionId } : {}),
+        engine: engineUsed,
+      },
+    });
 
     return NextResponse.json({
       analysis,

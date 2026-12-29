@@ -123,6 +123,10 @@ export async function DELETE(req: NextRequest) {
       .query(`DELETE FROM public_speaking_progress WHERE user_id = $1`, [userId])
       .catch(() => {});
 
+    await pool
+      .query(`DELETE FROM presenz_user_activity WHERE user_id = $1`, [userId])
+      .catch(() => {});
+
     // 5. Delete Presenz profile row
     await db
       .delete(presenzUserProfiles)

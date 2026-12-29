@@ -8,6 +8,7 @@
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { db, pool, presenzUserProfiles, presenzSessions } from "@/lib/db";
+import { logUserActivity } from "@/lib/activity";
 import { and, eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -53,6 +54,17 @@ export async function POST(req: NextRequest) {
         },
       })
       .returning({ id: presenzSessions.id });
+
+    await logUserActivity({
+      userId,
+      module: "recruitment",
+      service: "mock_interview",
+      action: "started",
+      title: topicLabel,
+      metadata: newSession?.id
+        ? { sessionId: newSession.id, sessionType: typeLabel }
+        : { sessionType: typeLabel },
+    });
 
     return NextResponse.json({ sessionId: newSession?.id ?? `local-${Date.now()}` });
   } catch (err) {
@@ -125,7 +137,7 @@ export async function PATCH(req: NextRequest) {
       updateFields.feedback = consolidatedSummary;
     }
 
-    await db
+    const updatedRows = await db
       .update(presenzSessions)
       .set(updateFields)
       .where(
@@ -133,7 +145,8 @@ export async function PATCH(req: NextRequest) {
           eq(presenzSessions.id, sessionId),
           eq(presenzSessions.clerkUserId, userId)
         )
-      );
+      )
+      .returning({ topicOrScenario: presenzSessions.topicOrScenario });
 
     // Non-destructive JSONB merge if nonverbalAnalysis is supplied via PATCH
     if (nonverbalAnalysis && typeof nonverbalAnalysis === "object") {
@@ -217,6 +230,25 @@ export async function PATCH(req: NextRequest) {
       } catch (readinessErr) {
         console.error("Readiness recalculation error (non-fatal):", readinessErr);
       }
+    }
+
+    if (status === "completed") {
+      await logUserActivity({
+        userId,
+        module: "recruitment",
+        service: "mock_interview",
+        action: "completed",
+        title: updatedRows[0]?.topicOrScenario || "Mock Interview",
+        score:
+          typeof overallScore === "number" && Number.isFinite(overallScore)
+            ? overallScore
+            : null,
+        durationSeconds:
+          typeof durationSeconds === "number" && Number.isFinite(durationSeconds)
+            ? Math.max(0, Math.round(durationSeconds))
+            : null,
+        metadata: { sessionId },
+      });
     }
 
     return NextResponse.json({ saved: true, sessionId });

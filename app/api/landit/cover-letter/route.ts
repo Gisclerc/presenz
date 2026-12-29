@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { generateGeminiText, isGeminiConfigured } from "@/lib/gemini";
+import { logUserActivity } from "@/lib/activity";
 
 export async function POST(req: NextRequest) {
   try {
@@ -52,6 +53,14 @@ Write the cover letter only — no preamble, no explanation.`;
       messages: [{ role: "user", content: prompt }],
       maxTokens: 1024,
       timeoutMs: 25000,
+    });
+
+    await logUserActivity({
+      userId,
+      module: "recruitment",
+      service: "cover_letter",
+      action: "generated",
+      title: `${jobTitle} at ${company}`,
     });
 
     return NextResponse.json({ coverLetter });

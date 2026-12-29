@@ -29,24 +29,11 @@ export async function getAdminAccess(
   userId: string | null | undefined,
   email: string | null | undefined
 ): Promise<boolean> {
-  if (isAdminEmail(email)) {
-    return true;
-  }
-
-  if (!userId) {
-    return false;
-  }
-
-  try {
-    const result = await pool.query<{ account_type: string | null }>(
-      `SELECT account_type FROM presenz_user_profiles WHERE clerk_user_id = $1 LIMIT 1`,
-      [userId]
-    );
-    return result.rows[0]?.account_type === "enterprise_admin";
-  } catch (err) {
-    console.error("[presenz/admin] Failed to check enterprise_admin access:", err);
-    return false;
-  }
+  // Platform-wide Admin Console & /api/admin/* endpoints are strictly restricted
+  // to configured Platform Super Admin emails (DEC-003). External enterprise_admin
+  // rows must never receive cross-tenant access to platform analytics or messages.
+  void userId;
+  return isAdminEmail(email);
 }
 
 let ensureContactTablesPromise: Promise<void> | null = null;

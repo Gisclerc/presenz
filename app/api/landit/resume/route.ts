@@ -14,6 +14,7 @@ import {
   isGeminiConfigured,
   parseGeminiJson,
 } from "@/lib/gemini";
+import { logUserActivity } from "@/lib/activity";
 import mammoth from "mammoth";
 
 export const maxDuration = 60;
@@ -216,6 +217,15 @@ export async function POST(req: NextRequest) {
         } catch (dbErr) {
           console.error("Failed to persist resume analysis:", dbErr);
         }
+
+        await logUserActivity({
+          userId,
+          module: "recruitment",
+          service: "resume_analysis",
+          action: "analyzed",
+          title: file.name || "Resume Upload",
+          score: analysis.ats_score,
+        });
       }
     } catch (err) {
       console.error("Analysis error:", err);

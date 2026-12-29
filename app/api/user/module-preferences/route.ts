@@ -9,6 +9,7 @@
  */
 import { auth } from "@/lib/auth";
 import { db, presenzUserProfiles, pool } from "@/lib/db";
+import { logUserActivity, mapDbModuleToActivityModule } from "@/lib/activity";
 import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
@@ -29,8 +30,8 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const module = req.nextUrl.searchParams.get("module") as Module | null;
-    if (!module || !["landit", "orate", "c3st"].includes(module)) {
+    const targetModule = req.nextUrl.searchParams.get("module") as Module | null;
+    if (!targetModule || !["landit", "orate", "c3st"].includes(targetModule)) {
       return NextResponse.json(
         { error: "Invalid module. Expected: landit | orate | c3st" },
         { status: 400 }
@@ -55,7 +56,7 @@ export async function GET(req: NextRequest) {
         `SELECT * FROM presenz_module_preferences
          WHERE user_profile_id = $1 AND module = $2
          LIMIT 1`,
-        [profile.id, module]
+        [profile.id, targetModule]
       );
       return NextResponse.json({ preferences: result.rows[0] ?? null });
     } catch {
@@ -78,9 +79,9 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { module, intake_skipped, ...fields } = body;
+    const { module: targetModule, intake_skipped, ...fields } = body;
 
-    if (!module || !["landit", "orate", "c3st"].includes(module)) {
+    if (!targetModule || !["landit", "orate", "c3st"].includes(targetModule)) {
       return NextResponse.json(
         { error: "Invalid module. Expected: landit | orate | c3st" },
         { status: 400 }
@@ -102,7 +103,7 @@ export async function POST(req: NextRequest) {
     // Build upsert data — same fields as original
     const upsertData: Record<string, unknown> = {
       user_profile_id: profile.id,
-      module,
+      module: targetModule,
       intake_skipped: intake_skipped ?? false,
       updated_at: new Date().toISOString(),
     };
@@ -111,18 +112,18 @@ export async function POST(req: NextRequest) {
       upsertData.intake_completed_at = new Date().toISOString();
     }
 
-    if (module === "landit") {
+    if (targetModule === "landit") {
       if (fields.landit_industry !== undefined) upsertData.landit_industry = fields.landit_industry;
       if (fields.landit_target_role !== undefined) upsertData.landit_target_role = fields.landit_target_role;
       if (fields.landit_experience !== undefined) upsertData.landit_experience = fields.landit_experience;
       if (fields.landit_practice_areas !== undefined) upsertData.landit_practice_areas = fields.landit_practice_areas;
       if (fields.landit_challenge !== undefined) upsertData.landit_challenge = fields.landit_challenge;
-    } else if (module === "orate") {
+    } else if (targetModule === "orate") {
       if (fields.orate_context !== undefined) upsertData.orate_context = fields.orate_context;
       if (fields.orate_audience !== undefined) upsertData.orate_audience = fields.orate_audience;
       if (fields.orate_weaknesses !== undefined) upsertData.orate_weaknesses = fields.orate_weaknesses;
       if (fields.orate_session_goal !== undefined) upsertData.orate_session_goal = fields.orate_session_goal;
-    } else if (module === "c3st") {
+    } else if (targetModule === "c3st") {
       if (fields.c3st_industry !== undefined) upsertData.c3st_industry = fields.c3st_industry;
       if (fields.c3st_role !== undefined) upsertData.c3st_role = fields.c3st_role;
       if (fields.c3st_pressure_level !== undefined) upsertData.c3st_pressure_level = fields.c3st_pressure_level;
@@ -147,6 +148,15 @@ export async function POST(req: NextRequest) {
          RETURNING *`,
         vals
       );
+
+      await logUserActivity({
+        userId,
+        module: mapDbModuleToActivityModule(targetModule),
+        service: "onboarding",
+        action: "updated",
+        title: "Saved module preferences",
+        metadata: { intakeSkipped: Boolean(intake_skipped) },
+      });
 
       return NextResponse.json({ preferences: result.rows[0] });
     } catch {
