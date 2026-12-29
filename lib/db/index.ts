@@ -20,6 +20,46 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "./schema";
 
+const LEGACY_SSL_MODES = new Set(["prefer", "require", "verify-ca"]);
+const LOCAL_HOSTS = new Set([
+  "localhost",
+  "127.0.0.1",
+  "::1",
+  "[::1]",
+  "db",
+  "build-placeholder",
+]);
+
+export function normalizePgConnectionString(rawUrl: string): string {
+  if (!rawUrl || !rawUrl.trim()) {
+    return rawUrl;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return rawUrl;
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (LOCAL_HOSTS.has(host)) {
+    return rawUrl;
+  }
+
+  if (parsed.searchParams.get("uselibpqcompat")?.toLowerCase() === "true") {
+    return rawUrl;
+  }
+
+  const sslMode = parsed.searchParams.get("sslmode")?.toLowerCase();
+  if (sslMode && LEGACY_SSL_MODES.has(sslMode)) {
+    parsed.searchParams.set("sslmode", "verify-full");
+    return parsed.toString();
+  }
+
+  return rawUrl;
+}
+
 // Validate environment — defer throw to runtime to allow `next build` without DATABASE_URL
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -28,7 +68,7 @@ const databaseUrl = process.env.DATABASE_URL;
 const pool = new Pool(
   databaseUrl
     ? {
-        connectionString: databaseUrl,
+        connectionString: normalizePgConnectionString(databaseUrl),
         // Conservative defaults for a single-instance Next.js app on a CX32 VPS
         max: 10,
         idleTimeoutMillis: 30000,
