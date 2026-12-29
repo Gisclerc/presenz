@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Activity,
   AlertCircle,
@@ -702,6 +703,16 @@ export default function AdminConsoleClient({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [selectedUserId, closeUserDrawer]);
+
+  // Lock body scroll while drawer is open and restore on close/unmount
+  useEffect(() => {
+    if (!selectedUserId) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [selectedUserId]);
 
   const handleUnreadCountChange = useCallback((count: number) => {
     setLiveUnreadCount(count);
@@ -1687,16 +1698,18 @@ export default function AdminConsoleClient({
       {/* ═══════════════════════════════════════════════════════════════════════
           INDIVIDUAL USER PROGRESS & TIMELINE DRAWER
          ═══════════════════════════════════════════════════════════════════════ */}
-      {selectedUserId && (
-        <div
-          className="fixed inset-0 z-50 flex justify-end bg-obsidian/75 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          aria-label="User progress and activity timeline"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) closeUserDrawer();
-          }}
-        >
+      {selectedUserId &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[60] flex justify-end bg-obsidian/75 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-label="User progress and activity timeline"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) closeUserDrawer();
+            }}
+          >
           <div className="w-full max-w-2xl bg-chamber border-l border-edge/20 h-full overflow-y-auto shadow-2xl flex flex-col">
             {/* Drawer Header */}
             <div className="sticky top-0 z-10 bg-chamber/95 backdrop-blur-md border-b border-edge/15 px-5 py-4 flex items-center justify-between gap-3">
@@ -2038,8 +2051,9 @@ export default function AdminConsoleClient({
               )}
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </div>
   );
 }
