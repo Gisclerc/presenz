@@ -14,13 +14,20 @@ export const metadata: Metadata = {
 
 type ModuleKey = "landit" | "orate" | "c3st";
 
-const VALID_MODULES: ModuleKey[] = ["landit", "orate", "c3st"];
+const MODULE_PARAM_TO_DB: Record<string, ModuleKey> = {
+  recruitment: "landit",
+  landit: "landit",
+  development: "orate",
+  orate: "orate",
+  learning: "c3st",
+  c3st: "c3st",
+};
 
 const FILTER_TABS: { key: ModuleKey | "all"; label: string; href: string }[] = [
   { key: "all", label: "All", href: "/dashboard/sessions" },
-  { key: "landit", label: "Recruitment", href: "/dashboard/sessions?module=landit" },
-  { key: "orate", label: "Development", href: "/dashboard/sessions?module=orate" },
-  { key: "c3st", label: "Learning", href: "/dashboard/sessions?module=c3st" },
+  { key: "landit", label: "Recruitment", href: "/dashboard/sessions?module=recruitment" },
+  { key: "orate", label: "Development", href: "/dashboard/sessions?module=development" },
+  { key: "c3st", label: "Learning", href: "/dashboard/sessions?module=learning" },
 ];
 
 const MODULE_STYLES: Record<
@@ -73,12 +80,12 @@ function formatSessionDate(dateValue: Date | string): string {
 
 function getEmptyStateCta(filter: ModuleKey | null): { label: string; href: string } {
   if (filter === "orate") {
-    return { label: "Start a Development Practice", href: "/dashboard/orate/session" };
+    return { label: "Start a Development Practice", href: "/dashboard/development/session" };
   }
   if (filter === "c3st") {
     return { label: "Start a Learning Simulation", href: "/dashboard/learning" };
   }
-  return { label: "Start a Mock Interview", href: "/dashboard/landit/interview" };
+  return { label: "Start a Mock Interview", href: "/dashboard/recruitment/interview" };
 }
 
 interface SessionRow {
@@ -104,10 +111,10 @@ export default async function AllSessionsPage({
   }
 
   const resolvedSearchParams = await searchParams;
-  const rawModule = resolvedSearchParams?.module;
+  const rawModule = resolvedSearchParams?.module?.trim().toLowerCase();
   const activeFilter: ModuleKey | null =
-    rawModule && VALID_MODULES.includes(rawModule as ModuleKey)
-      ? (rawModule as ModuleKey)
+    rawModule && rawModule in MODULE_PARAM_TO_DB
+      ? MODULE_PARAM_TO_DB[rawModule]
       : null;
 
   let sessions: SessionRow[] = [];

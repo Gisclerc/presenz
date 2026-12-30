@@ -15,14 +15,14 @@ const pillars = [
     label: "GET THE JOB",
     app: "Recruitment",
     description: "Resume, strategy, and mock interviews with paraverbal & body language coaching.",
-    href: "/products/landit",
+    href: "/products/recruitment",
     color: "#1A6EFF",
   },
   {
     label: "OWN THE ROOM",
     app: "Development",
     description: "Speech delivery, paraverbal communication, body language, and room presence.",
-    href: "/products/orate",
+    href: "/products/development",
     color: "#C8C8C8",
   },
   {

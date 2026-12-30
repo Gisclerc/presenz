@@ -543,7 +543,7 @@ export default function SpeechResultsLayout({
         {/* History link — promoted to button per SIP */}
         <div className="flex items-center justify-center pt-1">
           <Link
-            href="/dashboard/orate/history"
+            href="/dashboard/development/history"
             className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] rounded-lg border border-blue-500/30 text-blue-400 hover:border-blue-400/50 hover:bg-blue-900/20 transition-colors text-sm font-medium"
           >
             View History →

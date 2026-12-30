@@ -131,7 +131,7 @@ export function RecentSessions() {
             Complete your first session to see your activity here.
           </p>
           <Link
-            href="/dashboard/landit/interview"
+            href="/dashboard/recruitment/interview"
             className="mt-4 text-signal text-xs font-semibold hover:text-depth transition-colors inline-flex items-center gap-1"
           >
             Start with a mock interview <ArrowRight size={12} />

@@ -373,7 +373,7 @@ export default async function OrateHistoryPage() {
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12">
       {/* Back */}
       <Link
-        href="/dashboard/orate"
+        href="/dashboard/development"
         className="inline-flex items-center gap-2 min-h-[44px] py-2 text-edge text-sm hover:text-clean transition-colors mb-6"
       >
         <ArrowLeft size={14} /> Back to Development
@@ -475,7 +475,7 @@ export default async function OrateHistoryPage() {
               Your session history will appear here. Complete your first Development practice to start tracking your progress.
             </p>
             <Link
-              href="/dashboard/orate/session"
+              href="/dashboard/development/session"
               className="inline-flex items-center justify-center gap-2 bg-edge/80 hover:bg-edge text-obsidian font-bold px-6 py-3 min-h-[44px] rounded-full text-sm transition-all"
             >
               <Mic size={14} /> Start First Session
@@ -512,7 +512,7 @@ export default async function OrateHistoryPage() {
               {totalSessions} session{totalSessions !== 1 ? "s" : ""}
             </h2>
             <Link
-              href="/dashboard/orate/session"
+              href="/dashboard/development/session"
               className="inline-flex items-center gap-1.5 min-h-[44px] px-2 text-xs font-semibold text-edge hover:text-clean transition-colors"
             >
               <Mic size={12} /> New Session

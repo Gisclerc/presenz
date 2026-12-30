@@ -366,7 +366,7 @@ export default function InterviewPrepPage() {
         };
         sessionStorage.setItem("presenz_interview_results", JSON.stringify(leanData));
       }
-      router.push("/dashboard/landit/interview/results");
+      router.push("/dashboard/recruitment/interview/results");
     },
     [effectiveJobTitle, effectiveIndustry, selectedRole, selectedType, intakeContext, router]
   );
@@ -420,7 +420,7 @@ export default function InterviewPrepPage() {
             };
             sessionStorage.setItem("presenz_interview_results", JSON.stringify(leanData));
           }
-          router.push("/dashboard/landit/interview/results");
+          router.push("/dashboard/recruitment/interview/results");
         }}
       />
     );
@@ -467,7 +467,7 @@ export default function InterviewPrepPage() {
     <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-12 overflow-x-hidden">
       {/* Back */}
       <Link
-        href="/dashboard/landit"
+        href="/dashboard/recruitment"
         className="inline-flex items-center gap-2 text-edge text-sm hover:text-clean transition-colors mb-8"
       >
         <ArrowLeft size={14} /> Back to Recruitment

@@ -125,14 +125,14 @@ export default function AboutPage() {
                   tag: "GET THE JOB",
                   desc: "AI mock interviews, paraverbal & body language feedback, resume strategy.",
                   color: "text-signal",
-                  href: "/products/landit",
+                  href: "/products/recruitment",
                 },
                 {
                   app: "Development",
                   tag: "OWN THE ROOM",
                   desc: "Speech coaching across paraverbal delivery, body language, and presence.",
                   color: "text-clean",
-                  href: "/products/orate",
+                  href: "/products/development",
                 },
                 {
                   app: "Learning",

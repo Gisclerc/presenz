@@ -20,7 +20,7 @@ const tools = [
     description:
       "Speak freely. We detect filler words, analyze your pacing (WPM), score your clarity, and deliver specific feedback.",
     icon: Mic,
-    href: "/dashboard/orate/session",
+    href: "/dashboard/development/session",
     cta: "Start Practice",
     color: "#C8C8C8",
     badge: "Core",
@@ -31,7 +31,7 @@ const tools = [
     description:
       "Track your progress over time. See your filler rate drop, pacing improve, and clarity score climb.",
     icon: BarChart2,
-    href: "/dashboard/orate/history",
+    href: "/dashboard/development/history",
     cta: "View History",
     color: "#C8C8C8",
     badge: null,

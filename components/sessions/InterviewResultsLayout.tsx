@@ -776,7 +776,7 @@ export default function InterviewResultsLayout({
         <footer className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
           {/* Primary: Practice Again */}
           <Link
-            href="/dashboard/landit/interview"
+            href="/dashboard/recruitment/interview"
             className="
               flex items-center gap-2 px-8 py-4 rounded-full
               bg-signal hover:bg-depth text-white font-semibold

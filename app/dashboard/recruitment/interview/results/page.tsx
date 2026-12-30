@@ -239,7 +239,7 @@ export default function InterviewResultsPage() {
           Complete an interview session to see your results here.
         </p>
         <Link
-          href="/dashboard/landit/interview"
+          href="/dashboard/recruitment/interview"
           className="px-6 py-3 bg-signal text-white rounded-full font-semibold hover:bg-depth transition-colors"
         >
           Start an Interview

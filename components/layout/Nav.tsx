@@ -14,13 +14,13 @@ const navLinks: Array<{
 }> = [
   { href: "/platform", label: "Platform" },
   {
-    href: "/products/landit",
-    signedInHref: "/dashboard/landit",
+    href: "/products/recruitment",
+    signedInHref: "/dashboard/recruitment",
     label: "Recruitment",
   },
   {
-    href: "/products/orate",
-    signedInHref: "/dashboard/orate",
+    href: "/products/development",
+    signedInHref: "/dashboard/development",
     label: "Development",
   },
   {

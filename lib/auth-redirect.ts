@@ -23,10 +23,10 @@ export function resolveModuleDashboardPath(
   switch (normalized) {
     case "landit":
     case "recruitment":
-      return "/dashboard/landit";
+      return "/dashboard/recruitment";
     case "orate":
     case "development":
-      return "/dashboard/orate";
+      return "/dashboard/development";
     case "learning":
     case "c3st":
       return "/dashboard/learning";

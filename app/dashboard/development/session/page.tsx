@@ -274,7 +274,7 @@ export default function OratePracticeSession() {
     >
       <button
         type="button"
-        onClick={() => router.push("/dashboard/orate")}
+        onClick={() => router.push("/dashboard/development")}
         className="inline-flex items-center gap-2 min-h-[44px] py-2 text-edge text-sm hover:text-clean transition-colors mb-6"
       >
         <ArrowLeft size={14} /> Back to Development

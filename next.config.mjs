@@ -52,6 +52,36 @@ const nextConfig = {
         destination: "/products/learning",
         permanent: true,
       },
+      {
+        source: "/dashboard/landit",
+        destination: "/dashboard/recruitment",
+        permanent: true,
+      },
+      {
+        source: "/dashboard/landit/:path*",
+        destination: "/dashboard/recruitment/:path*",
+        permanent: true,
+      },
+      {
+        source: "/dashboard/orate",
+        destination: "/dashboard/development",
+        permanent: true,
+      },
+      {
+        source: "/dashboard/orate/:path*",
+        destination: "/dashboard/development/:path*",
+        permanent: true,
+      },
+      {
+        source: "/products/landit",
+        destination: "/products/recruitment",
+        permanent: true,
+      },
+      {
+        source: "/products/orate",
+        destination: "/products/development",
+        permanent: true,
+      },
     ];
   },
 

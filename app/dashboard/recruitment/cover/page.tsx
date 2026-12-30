@@ -92,7 +92,7 @@ export default function CoverLetterPage() {
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12">
       {/* Back */}
       <Link
-        href="/dashboard/landit"
+        href="/dashboard/recruitment"
         className="inline-flex items-center gap-2 text-edge text-sm hover:text-clean transition-colors mb-8"
       >
         <ArrowLeft size={14} /> Back to Recruitment

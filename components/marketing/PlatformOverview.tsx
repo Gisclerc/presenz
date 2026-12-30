@@ -11,7 +11,7 @@ const apps = [
     tagline: "LAND",
     description:
       "AI mock interviews, resume intelligence, and paraverbal & body language coaching. Get the offer.",
-    href: "/products/landit",
+    href: "/products/recruitment",
     colorHex: "#1A6EFF",
     features: ["Mock interviews & presence cues", "Resume analysis", "Job strategy"],
   },
@@ -21,7 +21,7 @@ const apps = [
     tagline: "SPEAK",
     description:
       "Real-time coaching on paraverbal tone, pace, filler words, and body language. Own the room.",
-    href: "/products/orate",
+    href: "/products/development",
     colorHex: "#C8C8C8",
     features: ["Paraverbal tone & pacing", "Body language & eye contact", "Filler word detection"],
   },

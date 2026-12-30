@@ -119,13 +119,13 @@ const modules: DashboardModuleCardConfig[] = [
     tagline: "CAREER READINESS",
     description: "Resume analysis, cover letters, salary research, and mock interviews with presence cues.",
     color: "#1A6EFF",
-    href: "/dashboard/landit",
+    href: "/dashboard/recruitment",
     iconSrc: "/images/icons/icon-interview-prep.jpg",
     ctas: [
-      { label: "Resume Analysis", href: "/dashboard/landit/resume" },
-      { label: "Cover Letter", href: "/dashboard/landit/cover" },
-      { label: "Mock Interview", href: "/dashboard/landit/interview" },
-      { label: "Salary Research", href: "/dashboard/landit/salary" },
+      { label: "Resume Analysis", href: "/dashboard/recruitment/resume" },
+      { label: "Cover Letter", href: "/dashboard/recruitment/cover" },
+      { label: "Mock Interview", href: "/dashboard/recruitment/interview" },
+      { label: "Salary Research", href: "/dashboard/recruitment/salary" },
     ],
     stat: "4 tools",
   },
@@ -135,11 +135,11 @@ const modules: DashboardModuleCardConfig[] = [
     tagline: "DELIVERY & PRESENCE",
     description: "Paraverbal delivery, pace, filler detection, body language cues, and speaking drills.",
     color: "#C8C8C8",
-    href: "/dashboard/orate",
+    href: "/dashboard/development",
     iconSrc: "/images/icons/icon-public-speaking.jpg",
     ctas: [
-      { label: "Practice Session", href: "/dashboard/orate/session" },
-      { label: "Session History", href: "/dashboard/orate/history" },
+      { label: "Practice Session", href: "/dashboard/development/session" },
+      { label: "Session History", href: "/dashboard/development/history" },
     ],
     stat: "2 modes",
   },
@@ -384,7 +384,7 @@ function DashboardContent({
               Admissions Simulation <ArrowRight size={13} />
             </Link>
             <Link
-              href="/dashboard/landit/interview?preset=academic"
+              href="/dashboard/recruitment/interview?preset=academic"
               className="inline-flex items-center gap-2 min-h-[44px] border border-cleared/40 text-clean hover:bg-cleared/10 font-semibold px-4 py-2.5 rounded-full text-xs transition-all"
             >
               Academic Mock Interview <ArrowRight size={13} />

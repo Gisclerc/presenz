@@ -348,7 +348,7 @@ export default function OnboardingPage() {
         await saveIndividualOnboarding({
           primary_goal: "academic_entrance",
           active_modules: ["landit", "orate", "c3st"],
-          redirectTo: "/dashboard/landit/interview?preset=academic",
+          redirectTo: "/dashboard/recruitment/interview?preset=academic",
         });
         return;
       }
@@ -669,7 +669,7 @@ export default function OnboardingPage() {
                     void saveIndividualOnboarding({
                       primary_goal: "academic_entrance",
                       active_modules: ["landit", "orate", "c3st"],
-                      redirectTo: "/dashboard/landit/interview?preset=academic",
+                      redirectTo: "/dashboard/recruitment/interview?preset=academic",
                     });
                   }
                 }}

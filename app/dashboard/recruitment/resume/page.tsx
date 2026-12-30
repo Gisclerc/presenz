@@ -187,7 +187,7 @@ export default function ResumeUploadPage() {
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12">
-      <Link href="/dashboard/landit" className="inline-flex items-center gap-2 text-edge text-sm hover:text-clean transition-colors mb-8">
+      <Link href="/dashboard/recruitment" className="inline-flex items-center gap-2 text-edge text-sm hover:text-clean transition-colors mb-8">
         <ArrowLeft size={14} /> Back to Recruitment
       </Link>
 
@@ -285,7 +285,7 @@ export default function ResumeUploadPage() {
             <button onClick={reset} className="flex-1 border border-edge/30 text-clean font-medium py-3 rounded-full text-sm hover:border-edge/50 transition-all">
               Upload New Resume
             </button>
-            <Link href="/dashboard/landit" className="flex-1 bg-signal hover:bg-depth text-white font-semibold py-3 rounded-full text-sm transition-all text-center">
+            <Link href="/dashboard/recruitment" className="flex-1 bg-signal hover:bg-depth text-white font-semibold py-3 rounded-full text-sm transition-all text-center">
               Back to Recruitment
             </Link>
           </div>

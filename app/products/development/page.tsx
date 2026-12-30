@@ -57,8 +57,8 @@ export default function OratePage() {
             </p>
             <div className="flex flex-col sm:flex-row gap-4">
               <AuthAwareLink
-                href="/sign-up?module=orate"
-                signedInHref="/dashboard/orate"
+                href="/sign-up?module=development"
+                signedInHref="/dashboard/development"
                 className="group inline-flex items-center gap-2 bg-signal hover:bg-depth text-white font-semibold px-8 py-4 rounded-full transition-all hover:shadow-xl hover:shadow-signal/25"
                 signedInChildren={
                   <>
@@ -158,8 +158,8 @@ export default function OratePage() {
           </h2>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <AuthAwareLink
-              href="/sign-up?module=orate"
-              signedInHref="/dashboard/orate"
+              href="/sign-up?module=development"
+              signedInHref="/dashboard/development"
               className="inline-flex items-center gap-2 bg-signal hover:bg-depth text-white font-bold px-8 py-4 rounded-full transition-all"
               signedInChildren={
                 <>

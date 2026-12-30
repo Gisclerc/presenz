@@ -17,7 +17,7 @@ const tools = [
     description:
       "Upload your resume. Get AI-powered feedback on structure, keywords, and impact — in under 60 seconds.",
     icon: FileText,
-    href: "/dashboard/landit/resume",
+    href: "/dashboard/recruitment/resume",
     cta: "Analyze Resume",
     color: "#1A6EFF",
     badge: null,
@@ -28,7 +28,7 @@ const tools = [
     description:
       "Paste the job description. Get a personalized, authentic cover letter that sounds like you — not a template.",
     icon: Mail,
-    href: "/dashboard/landit/cover",
+    href: "/dashboard/recruitment/cover",
     cta: "Generate Cover Letter",
     color: "#1A6EFF",
     badge: "AI",
@@ -39,7 +39,7 @@ const tools = [
     description:
       "Practice with AI-generated questions tailored to your role. Get scored on STAR structure, clarity, and specificity.",
     icon: Mic,
-    href: "/dashboard/landit/interview",
+    href: "/dashboard/recruitment/interview",
     cta: "Begin Interview Prep",
     color: "#1A6EFF",
     badge: "Core",
@@ -50,7 +50,7 @@ const tools = [
     description:
       "Know your number. Practice the conversation. Walk in with data, walk out with more.",
     icon: DollarSign,
-    href: "/dashboard/landit/salary",
+    href: "/dashboard/recruitment/salary",
     cta: "Research Salary",
     color: "#1A6EFF",
     badge: "New",

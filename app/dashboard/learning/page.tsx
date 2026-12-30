@@ -206,7 +206,7 @@ export default function C3STPage() {
           </p>
         </div>
         <Link
-          href="/dashboard/sessions?module=c3st"
+          href="/dashboard/sessions?module=learning"
           className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-full border border-edge/20 hover:border-cleared/40 text-edge hover:text-clean text-xs font-semibold transition-all self-start sm:self-auto flex-shrink-0"
         >
           Past Sessions <ArrowRight size={13} />

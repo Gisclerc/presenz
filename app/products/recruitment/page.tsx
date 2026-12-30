@@ -72,8 +72,8 @@ export default function LandItPage() {
             </p>
             <div className="flex flex-col sm:flex-row gap-4">
               <AuthAwareLink
-                href="/sign-up?module=landit"
-                signedInHref="/dashboard/landit"
+                href="/sign-up?module=recruitment"
+                signedInHref="/dashboard/recruitment"
                 className="group inline-flex items-center gap-2 bg-signal hover:bg-depth text-white font-semibold px-8 py-4 rounded-full transition-all hover:shadow-xl hover:shadow-signal/25"
                 signedInChildren={
                   <>
@@ -169,8 +169,8 @@ export default function LandItPage() {
           </h2>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <AuthAwareLink
-              href="/sign-up?module=landit"
-              signedInHref="/dashboard/landit"
+              href="/sign-up?module=recruitment"
+              signedInHref="/dashboard/recruitment"
               className="inline-flex items-center gap-2 bg-signal hover:bg-depth text-white font-bold px-8 py-4 rounded-full transition-all"
               signedInChildren={
                 <>
@@ -190,8 +190,8 @@ export default function LandItPage() {
           <p className="text-edge/50 text-xs mt-4">
             Getting the interview isn&apos;t enough. Train your delivery with{" "}
             <AuthAwareLink
-              href="/products/orate"
-              signedInHref="/dashboard/orate"
+              href="/products/development"
+              signedInHref="/dashboard/development"
               className="text-signal hover:underline"
               signedInLabel="Open Development →"
             >
