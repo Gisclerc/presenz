@@ -79,3 +79,27 @@ First-time visitors on the Presenz homepage need an immediate, zero-login way to
 2. **Service-Level Activity Log (`lib/activity.ts`):** Idempotently provisions `presenz_user_activity` and exposes a non-blocking `logUserActivity()` helper wrapped in `try/catch` (never breaks user requests, caps titles to 160 chars, strips sensitive payloads) wired into Cover Letter, Salary Research, Resume Analysis, Mock Interview (start/complete), Speech Drill, Learning Simulation, Visual Analysis, and Module Preferences, with account-deletion cleanup in `DELETE /api/user/account`.
 3. **Retroactive Deduplicated Analytics APIs:** `GET /api/admin/analytics?range=7d|30d|all` and `GET /api/admin/users/[userId]` synthesize historical Neon records alongside `presenz_user_activity` with deterministic session/timestamp deduplication so no service action is double-counted.
 4. **Flagship 3-Tab Admin Console UI:** `Overview & Analytics` (range switcher, 5 KPI cards, pure SVG stacked daily timeline, service adoption breakdown, clickable recent activity), `Users & Progress` (search/filter/sort, RFC-4180 CSV export, responsive roster, individual slide-over drawer with pure SVG score progression chart and filterable chronological timeline), and `Messages` (embedded `AdminMessagesClient` with synced live unread count).
+
+---
+
+## DEC-004: Pre-Session Evaluation Transparency Cards & Public Methodology Section (BGE Option B — "Coach in Your Corner")
+- **Date:** 2026-12-30
+- **Status:** Approved by Founder (BGE Option B Locked)
+- **Task Weight:** Standard / Heavy (Full 9-Gate Verification Protocol)
+
+### Context & Problem
+Following EF Ventures advisor feedback (Ric), Presenz needed to eliminate "black-box AI scoring" friction by surfacing *what* is measured, *where* the benchmarks come from, and *how* evaluation adapts to each user **before** they press Record—both inside all three training launch flows (`Recruitment`, `Development`, `Learning`) and publicly on `/how-it-works`.
+
+### Verified Evidence
+- Presenz's production 3-layer evaluation engine deterministically computes pacing (`110–175 WPM`, ideal `130–160 WPM`), two-tier filler disfluencies (strict `um/uh/like` tics vs. contextual markers flagged at `3+` uses), and optional on-device MediaPipe camera telemetry benchmarked against each speaker's opening 5-second baseline.
+- Each module maps to verified frameworks: SHRM/NACE + STAR/Problem-Solving/Decision (`Recruitment`), TED/Toastmasters/David JP Phillips/Vanessa Van Edwards (`Development`), and Chris Voss tactical composure + Joe Navarro & Paul Ekman FACS multi-signal clusters with `S/A/B/C/D` debrief (`Learning`), calibrated to saved user intake context.
+- BGE Stage 1 Option B ("Coach in Your Corner") copy (`B1`–`B4`) passed MM independent code-truth verification at 100% factual alignment with zero unverified compliance claims and zero legacy codenames.
+
+### Alternatives Evaluated
+1. **Option A — "Executive Authority":** Formal, analytical, enterprise-first tone; maximizes procurement authority but can increase pre-recording friction for students and early-career speakers.
+2. **Option B — "Coach in Your Corner" (Selected):** Warm, action-oriented Sage-led voice grounded by empirical proof points and exact formulas; dissolves pre-record anxiety while preserving full institutional and recruiter credibility.
+
+### Locked Decisions
+1. **Reusable Pre-Session Component (`components/evaluation/EvaluationPreviewCard.tsx`):** Chamber-styled card with module-specific accent styling (`#1A6EFF` Signal for Recruitment, `#C8C8C8`/`#F5F5F0` Silver/Clean for Development, `#22C55E` Cleared for Learning), scannable metric pills, verbatim Option B2/B3/B4 copy, and a collapsed-by-default accessible disclosure (`aria-expanded`) revealing Option B1 pillars, the **Your Baseline, Your Privacy** trust box, and a link to `/how-it-works#evaluation-methodology`.
+2. **Pre-Session Launch Mounts Only:** Mounted on Recruitment setup (`app/dashboard/landit/interview/page.tsx`), Development setup (`app/dashboard/orate/session/page.tsx` when `phase === "setup"`), and Learning scenario selection (`app/dashboard/learning/page.tsx`), never interrupting active recording or turn screens.
+3. **Public Transparency Anchor (`app/how-it-works/page.tsx#evaluation-methodology`):** Dedicated public section between the 5-step walkthrough and bottom CTA presenting Option B1 pillars, the 3-module breakdown (`B2`–`B4`), and the prominent **Your Baseline, Your Privacy** Open-Science Fairness & On-Device MediaPipe callout linking to `/security`.

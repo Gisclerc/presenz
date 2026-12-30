@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { ArrowRight, Lock, ChevronRight } from "lucide-react";
 import IntakeGate from "@/components/intake/IntakeGate";
+import { EvaluationPreviewCard } from "@/components/evaluation/EvaluationPreviewCard";
 
 const scenarios = [
   {
@@ -235,6 +236,9 @@ export default function C3STPage() {
           </div>
         </div>
       )}
+
+      {/* Pre-Session Evaluation Transparency Preview */}
+      <EvaluationPreviewCard module="learning" className="mb-8" />
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
         {/* Scenario list */}
