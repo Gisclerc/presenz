@@ -1,10 +1,11 @@
 "use client";
 
 /**
- * Resonance™ Client Helper — Presenz
- * Calls /api/resonance/speak using BGE's official voice assignments and
- * falls back gracefully to character-calibrated Web Speech synthesis if the
- * VoiceEngine host is unreachable (e.g. serverless deployment without VOICE_ENGINE_URL).
+ * Resonance™ v3 Client Helper — Presenz
+ * Calls /api/resonance/speak (Modal Serverless GPU + BGE mastered voice cloning),
+ * caches synthesized WAV blobs in-memory for instant replays, and falls back
+ * gracefully to quality-tiered Web Speech synthesis if the VoiceEngine host is
+ * unreachable.
  */
 
 import type { ResonanceVoiceId } from "@/services/resonance/characters";
@@ -15,19 +16,44 @@ interface FallbackVoiceProfile {
   pitch: number;
 }
 
+const MAX_CACHE_ENTRIES = 30;
+const audioBlobCache = new Map<string, Blob>();
+
+// Pitch stays tightly calibrated within 0.95–1.03 to prevent metallic vocoder distortion
 const FALLBACK_VOICE_PROFILES: Record<ResonanceVoiceId, FallbackVoiceProfile> = {
-  narrator:  { gender: "male",   rate: 0.96, pitch: 0.95 }, // Measured, neutral objective delivery
-  grove:     { gender: "male",   rate: 1.00, pitch: 0.96 }, // Rigorous, neutral-precise interviewer
-  jerry:     { gender: "male",   rate: 1.08, pitch: 0.94 }, // Executive edge, slight impatience
-  marco:     { gender: "male",   rate: 1.03, pitch: 1.02 }, // Warm insider, slightly upbeat
-  vera:      { gender: "female", rate: 0.98, pitch: 1.04 }, // Warm coach female, encouraging
-  coach:     { gender: "male",   rate: 0.92, pitch: 0.88 }, // Motivational deep, slower pace
-  sterling:  { gender: "male",   rate: 0.88, pitch: 0.84 }, // Epic gravitas, slow & powerful
-  ravi:      { gender: "male",   rate: 1.08, pitch: 1.00 }, // Peer negotiator, faster casual
-  declan:    { gender: "male",   rate: 0.92, pitch: 0.86 }, // Deep authoritative male, measured
-  echo:      { gender: "male",   rate: 1.10, pitch: 0.98 }, // Pressure challenger, faster pace
-  charlotte: { gender: "female", rate: 1.00, pitch: 1.05 }, // Natural American female, expressive
+  narrator:  { gender: "male",   rate: 0.96, pitch: 0.98 }, // Measured, neutral objective delivery
+  grove:     { gender: "male",   rate: 1.00, pitch: 0.97 }, // Rigorous, neutral-precise interviewer
+  jerry:     { gender: "male",   rate: 1.06, pitch: 0.96 }, // Executive edge, slight impatience
+  marco:     { gender: "male",   rate: 1.02, pitch: 1.01 }, // Warm insider, slightly upbeat
+  vera:      { gender: "female", rate: 0.98, pitch: 1.02 }, // Warm coach female, encouraging
+  coach:     { gender: "male",   rate: 0.94, pitch: 0.96 }, // Motivational deep, steady pace
+  sterling:  { gender: "male",   rate: 0.90, pitch: 0.95 }, // Epic gravitas, slow & powerful
+  ravi:      { gender: "male",   rate: 1.06, pitch: 1.00 }, // Peer negotiator, faster casual
+  declan:    { gender: "male",   rate: 0.93, pitch: 0.95 }, // Deep authoritative male, measured
+  echo:      { gender: "male",   rate: 1.08, pitch: 0.99 }, // Pressure challenger, faster pace
+  charlotte: { gender: "female", rate: 1.00, pitch: 1.03 }, // Natural American female, expressive
 };
+
+const TIER_1_HINTS = [
+  "natural",
+  "online",
+  "neural",
+  "enhanced",
+  "premium",
+  "google us english",
+];
+
+const TIER_2_HINTS = [
+  "samantha",
+  "ava",
+  "allison",
+  "daniel",
+  "alex",
+  "karen",
+  "moira",
+];
+
+const LEGACY_DESKTOP_HINTS = ["david", "mark", "zira"];
 
 const FEMALE_NAME_HINTS = [
   "samantha",
@@ -41,6 +67,9 @@ const FEMALE_NAME_HINTS = [
   "allison",
   "ava",
   "emma",
+  "sonia",
+  "libby",
+  "michelle",
   "google us english",
   "female",
 ];
@@ -56,25 +85,174 @@ const MALE_NAME_HINTS = [
   "brian",
   "christopher",
   "eric",
+  "steffan",
+  "roger",
   "tom",
   "male",
 ];
 
+let cachedBrowserVoices: SpeechSynthesisVoice[] = [];
+let voicesListenerAttached = false;
+
+function getBrowserVoices(): SpeechSynthesisVoice[] {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return [];
+
+  const current = window.speechSynthesis.getVoices();
+  if (current.length > 0) {
+    cachedBrowserVoices = current;
+  }
+
+  if (!voicesListenerAttached) {
+    voicesListenerAttached = true;
+    const handleVoicesChanged = () => {
+      const updated = window.speechSynthesis.getVoices();
+      if (updated.length > 0) {
+        cachedBrowserVoices = updated;
+      }
+      window.speechSynthesis.removeEventListener(
+        "voiceschanged",
+        handleVoicesChanged
+      );
+    };
+    window.speechSynthesis.addEventListener(
+      "voiceschanged",
+      handleVoicesChanged
+    );
+  }
+
+  return cachedBrowserVoices;
+}
+
+function cleanTextForSpeech(raw: string): string {
+  return raw
+    .replace(/\r\n?/g, "\n")
+    .replace(/```[a-zA-Z0-9_-]*\n?/g, " ")
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/^\s*#{1,6}\s+/gm, "")
+    .replace(/^\s*>\s?/gm, "")
+    .replace(/^\s*[-*+•]\s+/gm, "")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .replace(/__(.+?)__/g, "$1")
+    .replace(/(^|[^\w])\*(?!\s)(.+?)(?<!\s)\*(?=[^\w]|$)/g, "$1$2")
+    .replace(/(^|[^\w])_(?!\s)(.+?)(?<!\s)_(?=[^\w]|$)/g, "$1$2")
+    .replace(/~~(.+?)~~/g, "$1")
+    .replace(/[*`]/g, "")
+    .replace(/\n{2,}/g, ". ")
+    .replace(/\n+/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/\.\s*\./g, ".")
+    .trim();
+}
+
+function scoreBrowserVoice(
+  voice: SpeechSynthesisVoice,
+  gender: "male" | "female"
+): number {
+  const name = voice.name.toLowerCase();
+  const lang = voice.lang.toLowerCase();
+
+  const matchesTargetGender = (
+    gender === "female" ? FEMALE_NAME_HINTS : MALE_NAME_HINTS
+  ).some((hint) => name.includes(hint));
+
+  const matchesOppositeGender = (
+    gender === "female" ? MALE_NAME_HINTS : FEMALE_NAME_HINTS
+  ).some((hint) => name.includes(hint));
+
+  const isTier1 = TIER_1_HINTS.some((hint) => name.includes(hint));
+  const isTier2 = TIER_2_HINTS.some((hint) => name.includes(hint));
+  const isLegacy = LEGACY_DESKTOP_HINTS.some((hint) => name.includes(hint));
+
+  let score = 0;
+
+  if (isTier1) {
+    score += 60;
+  } else if (isTier2) {
+    score += 40;
+  } else if (isLegacy) {
+    score -= 30;
+  } else {
+    score += 20;
+  }
+
+  if (matchesTargetGender) {
+    score += 50;
+  } else if (matchesOppositeGender) {
+    score -= 30;
+  }
+
+  if (lang === "en-us") {
+    score += 5;
+  }
+
+  return score;
+}
+
 function pickBrowserVoice(gender: "male" | "female"): SpeechSynthesisVoice | null {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
-  const voices = window.speechSynthesis.getVoices();
+  const voices = getBrowserVoices();
   if (!voices.length) return null;
 
   const enVoices = voices.filter((v) => v.lang.toLowerCase().startsWith("en"));
   const pool = enVoices.length > 0 ? enVoices : voices;
-  const hints = gender === "female" ? FEMALE_NAME_HINTS : MALE_NAME_HINTS;
 
-  const matched = pool.find((v) => {
-    const name = v.name.toLowerCase();
-    return hints.some((hint) => name.includes(hint));
-  });
+  let bestVoice: SpeechSynthesisVoice | null = null;
+  let bestScore = Number.NEGATIVE_INFINITY;
 
-  return matched ?? pool[0] ?? null;
+  for (const voice of pool) {
+    const score = scoreBrowserVoice(voice, gender);
+    if (score > bestScore) {
+      bestScore = score;
+      bestVoice = voice;
+    }
+  }
+
+  return bestVoice ?? pool[0] ?? null;
+}
+
+function getCachedAudioBlob(cacheKey: string): Blob | null {
+  const existing = audioBlobCache.get(cacheKey);
+  if (!existing) return null;
+  // Refresh LRU recency
+  audioBlobCache.delete(cacheKey);
+  audioBlobCache.set(cacheKey, existing);
+  return existing;
+}
+
+function setCachedAudioBlob(cacheKey: string, blob: Blob): void {
+  if (audioBlobCache.has(cacheKey)) {
+    audioBlobCache.delete(cacheKey);
+  } else if (audioBlobCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = audioBlobCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      audioBlobCache.delete(oldestKey);
+    }
+  }
+  audioBlobCache.set(cacheKey, blob);
+}
+
+async function playAudioBlob(
+  blob: Blob,
+  audioRef: React.MutableRefObject<HTMLAudioElement | null>,
+  onEnd?: () => void
+): Promise<void> {
+  const url = URL.createObjectURL(blob);
+  const audio = new Audio(url);
+
+  audio.onended = () => {
+    URL.revokeObjectURL(url);
+    if (audioRef.current === audio) audioRef.current = null;
+    onEnd?.();
+  };
+  audio.onerror = () => {
+    URL.revokeObjectURL(url);
+    if (audioRef.current === audio) audioRef.current = null;
+    onEnd?.();
+  };
+
+  audioRef.current = audio;
+  await audio.play();
 }
 
 export interface ResonancePlayHandle {
@@ -112,12 +290,18 @@ function speakWithBrowserFallback(
   onEnd?: () => void
 ): void {
   if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    const cleaned = cleanTextForSpeech(text);
+    if (!cleaned) {
+      onEnd?.();
+      return;
+    }
+
     const profile =
       FALLBACK_VOICE_PROFILES[voiceId] ?? FALLBACK_VOICE_PROFILES.narrator;
-    const utterance = new SpeechSynthesisUtterance(text);
+    const utterance = new SpeechSynthesisUtterance(cleaned);
     utterance.lang = "en-US";
     utterance.rate = Math.min(2.0, Math.max(0.5, profile.rate * speed));
-    utterance.pitch = profile.pitch;
+    utterance.pitch = Math.min(1.03, Math.max(0.95, profile.pitch));
 
     const selectedVoice = pickBrowserVoice(profile.gender);
     if (selectedVoice) utterance.voice = selectedVoice;
@@ -139,8 +323,8 @@ export async function speakWithResonanceVoice(options: {
   onEnd?: () => void;
 }): Promise<void> {
   const { text, voiceId, speed = 1.0, audioRef, onStart, onEnd } = options;
-  const trimmed = text.trim();
-  if (!trimmed) {
+  const cleaned = cleanTextForSpeech(text);
+  if (!cleaned) {
     onEnd?.();
     return;
   }
@@ -148,9 +332,20 @@ export async function speakWithResonanceVoice(options: {
   stopResonancePlayback(audioRef);
   onStart?.();
 
+  const cacheKey = `${voiceId}:${speed}:${cleaned}`;
+  const cachedBlob = getCachedAudioBlob(cacheKey);
+  if (cachedBlob) {
+    try {
+      await playAudioBlob(cachedBlob, audioRef, onEnd);
+      return;
+    } catch {
+      audioBlobCache.delete(cacheKey);
+    }
+  }
+
   const serverTtsAvailable = await isServerTtsConfigured();
   if (!serverTtsAvailable) {
-    speakWithBrowserFallback(trimmed, voiceId, speed, onEnd);
+    speakWithBrowserFallback(cleaned, voiceId, speed, onEnd);
     return;
   }
 
@@ -158,36 +353,22 @@ export async function speakWithResonanceVoice(options: {
     const res = await fetch("/api/resonance/speak", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: trimmed, voice_id: voiceId, speed }),
+      body: JSON.stringify({ text: cleaned, voice_id: voiceId, speed }),
     });
 
     if (res.status === 204) {
       cachedTtsConfigured = false;
-      speakWithBrowserFallback(trimmed, voiceId, speed, onEnd);
+      speakWithBrowserFallback(cleaned, voiceId, speed, onEnd);
       return;
     }
 
     if (!res.ok) throw new Error(`TTS failed: ${res.status}`);
 
     const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const audio = new Audio(url);
-
-    audio.onended = () => {
-      URL.revokeObjectURL(url);
-      if (audioRef.current === audio) audioRef.current = null;
-      onEnd?.();
-    };
-    audio.onerror = () => {
-      URL.revokeObjectURL(url);
-      if (audioRef.current === audio) audioRef.current = null;
-      onEnd?.();
-    };
-
-    audioRef.current = audio;
-    await audio.play();
+    setCachedAudioBlob(cacheKey, blob);
+    await playAudioBlob(blob, audioRef, onEnd);
   } catch {
-    speakWithBrowserFallback(trimmed, voiceId, speed, onEnd);
+    speakWithBrowserFallback(cleaned, voiceId, speed, onEnd);
   }
 }
 

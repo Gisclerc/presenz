@@ -1,0 +1,47 @@
+name: Deploy Resonance v3 (Modal Serverless GPU)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'services/resonance/**'
+      - '.github/workflows/deploy-resonance.yml'
+
+jobs:
+  deploy:
+    name: Deploy Resonance v3 to Modal
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Modal CLI
+        run: python -m pip install --upgrade modal
+
+      - name: Validate required secrets
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+          JDV_SERVICE_KEY: ${{ secrets.JDV_SERVICE_KEY }}
+        run: |
+          if [ -z "$MODAL_TOKEN_ID" ] || [ -z "$MODAL_TOKEN_SECRET" ] || [ -z "$JDV_SERVICE_KEY" ]; then
+            echo "Error: MODAL_TOKEN_ID, MODAL_TOKEN_SECRET, and JDV_SERVICE_KEY GitHub secrets must all be configured." >&2
+            exit 1
+          fi
+
+      - name: Sync Modal secret and deploy Resonance v3
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+          JDV_SERVICE_KEY: ${{ secrets.JDV_SERVICE_KEY }}
+        run: |
+          modal secret create presenz-resonance-secrets JDV_SERVICE_KEY="$JDV_SERVICE_KEY" --force
+          modal deploy services/resonance/modal_app.py

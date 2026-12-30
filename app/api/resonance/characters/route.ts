@@ -18,8 +18,9 @@ export async function GET() {
 
   return NextResponse.json({
     engine: 'resonance',
-    version: '2.2.0',
+    version: '3.0.0',
     ttsConfigured,
+    engineType: ttsConfigured ? 'resonance-v3-bge-cloning' : 'browser-fallback',
     characters: RESONANCE_CHARACTERS,
     assignments: BGE_VOICE_ASSIGNMENTS,
     byModule: {

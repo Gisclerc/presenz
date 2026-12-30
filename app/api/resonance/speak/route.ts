@@ -1,12 +1,12 @@
 // app/api/resonance/speak/route.ts
-// Resonance™ Voice Engine — Presenz internal API
-// Wave 2: HTTP proxy to live VoiceEngine FastAPI at localhost:3004
-// Replaces Python CLI spawn — VoiceEngine is always running, zero cold start
+// Resonance™ v3 Voice Engine — Presenz internal API
+// Proxies authenticated TTS requests to Modal Serverless GPU (Chatterbox + BGE masters)
 
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 // All 11 Presenz-facing voice characters (gisclerc is internal/reference only)
 const PRESENZ_VOICES = [
@@ -15,6 +15,29 @@ const PRESENZ_VOICES = [
 ] as const;
 
 type PresenzVoiceId = typeof PRESENZ_VOICES[number];
+
+function cleanTextForSpeech(raw: string): string {
+  return raw
+    .replace(/\r\n?/g, '\n')
+    .replace(/```[a-zA-Z0-9_-]*\n?/g, ' ')
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/^\s*#{1,6}\s+/gm, '')
+    .replace(/^\s*>\s?/gm, '')
+    .replace(/^\s*[-*+•]\s+/gm, '')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/__(.+?)__/g, '$1')
+    .replace(/(^|[^\w])\*(?!\s)(.+?)(?<!\s)\*(?=[^\w]|$)/g, '$1$2')
+    .replace(/(^|[^\w])_(?!\s)(.+?)(?<!\s)_(?=[^\w]|$)/g, '$1$2')
+    .replace(/~~(.+?)~~/g, '$1')
+    .replace(/[*`]/g, '')
+    .replace(/\n{2,}/g, '. ')
+    .replace(/\n+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/\.\s*\./g, '.')
+    .trim();
+}
 
 export async function POST(req: NextRequest) {
   // Auth check — only authenticated Presenz users can call this
@@ -38,6 +61,11 @@ export async function POST(req: NextRequest) {
 
   if (text.length > 5000) {
     return NextResponse.json({ error: 'Text too long (max 5000 chars)' }, { status: 400 });
+  }
+
+  const cleanedText = cleanTextForSpeech(text);
+  if (cleanedText.length === 0) {
+    return NextResponse.json({ error: 'Text is required' }, { status: 400 });
   }
 
   if (!PRESENZ_VOICES.includes(voice_id as PresenzVoiceId)) {
@@ -73,7 +101,7 @@ export async function POST(req: NextRequest) {
 
   const voiceEngineUrl = (configuredUrl || 'http://localhost:3004').replace(/\/+$/, '');
 
-  // Proxy request to VoiceEngine FastAPI — 30s timeout for TTS generation
+  // Proxy request to Resonance™ v3 — 55s timeout for serverless GPU cold-start headroom
   try {
     const response = await fetch(`${voiceEngineUrl}/api/voice/speak`, {
       method: 'POST',
@@ -81,8 +109,8 @@ export async function POST(req: NextRequest) {
         'Content-Type': 'application/json',
         'X-JDV-Service-Key': process.env.JDV_SERVICE_KEY || '',
       },
-      body: JSON.stringify({ text, voice_id, speed: speedNum }),
-      signal: AbortSignal.timeout(30000), // 30s timeout
+      body: JSON.stringify({ text: cleanedText, voice_id, speed: speedNum }),
+      signal: AbortSignal.timeout(55000),
     });
 
     if (!response.ok) {
@@ -104,20 +132,30 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    return new NextResponse(audioBuffer, {
-      headers: {
-        'Content-Type': 'audio/wav',
-        'X-Voice-Id': voice_id,
-        'X-Resonance-Version': '2.2.0',
-        'Cache-Control': 'no-store',
-      },
-    });
+    const headers: Record<string, string> = {
+      'Content-Type': 'audio/wav',
+      'X-Voice-Id': voice_id,
+      'X-Resonance-Version': response.headers.get('x-resonance-version') || '3.0.0',
+      'Cache-Control': 'no-store',
+    };
+
+    const voiceMaster = response.headers.get('x-voice-master');
+    if (voiceMaster) {
+      headers['X-Voice-Master'] = voiceMaster;
+    }
+
+    const engineVariant = response.headers.get('x-engine-variant');
+    if (engineVariant) {
+      headers['X-Engine-Variant'] = engineVariant;
+    }
+
+    return new NextResponse(audioBuffer, { headers });
   } catch (err: unknown) {
     const isTimeout =
       err instanceof Error &&
       (err.name === 'TimeoutError' || err.name === 'AbortError');
     if (isTimeout) {
-      console.error('[Resonance™] VoiceEngine request timed out after 30s');
+      console.error('[Resonance™] VoiceEngine request timed out after 55s');
       return NextResponse.json(
         { error: 'Resonance™ request timed out' },
         { status: 504 }

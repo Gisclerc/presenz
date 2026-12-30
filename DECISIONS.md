@@ -103,3 +103,28 @@ Following EF Ventures advisor feedback (Ric), Presenz needed to eliminate "black
 1. **Reusable Pre-Session Component (`components/evaluation/EvaluationPreviewCard.tsx`):** Chamber-styled card with module-specific accent styling (`#1A6EFF` Signal for Recruitment, `#C8C8C8`/`#F5F5F0` Silver/Clean for Development, `#22C55E` Cleared for Learning), scannable metric pills, verbatim Option B2/B3/B4 copy, and a collapsed-by-default accessible disclosure (`aria-expanded`) revealing Option B1 pillars, the **Your Baseline, Your Privacy** trust box, and a link to `/how-it-works#evaluation-methodology`.
 2. **Pre-Session Launch Mounts Only:** Mounted on Recruitment setup (`app/dashboard/landit/interview/page.tsx`), Development setup (`app/dashboard/orate/session/page.tsx` when `phase === "setup"`), and Learning scenario selection (`app/dashboard/learning/page.tsx`), never interrupting active recording or turn screens.
 3. **Public Transparency Anchor (`app/how-it-works/page.tsx#evaluation-methodology`):** Dedicated public section between the 5-step walkthrough and bottom CTA presenting Option B1 pillars, the 3-module breakdown (`B2`–`B4`), and the prominent **Your Baseline, Your Privacy** Open-Science Fairness & On-Device MediaPipe callout linking to `/security`.
+
+---
+
+## DEC-005: Presenz Resonance™ v3 Zero-Gemini Serverless GPU Voice Engine (Modal + Chatterbox + 4 BGE Master WAVs)
+- **Date:** 2026-12-30
+- **Status:** Approved by Founder (Option A3 — Keep All Existing Module Triggers Unchanged)
+- **Task Weight:** Standard / Heavy (Full 9-Gate Verification Protocol)
+
+### Context & Problem
+Presenz's previous voice stack relied on a locally hosted Kokoro ONNX daemon (`localhost:3004`), which was unavailable in Vercel serverless production deployments—forcing production sessions onto browser Web Speech fallback voices. Presenz needed a scalable, studio-grade, scale-to-zero production voice engine with authentic BGE-owned vocal identities across Recruitment, Development, and Learning, zero third-party per-character TTS lock-in, and zero Gemini runtime dependency for speech generation.
+
+### Verified Evidence
+- BGE mastered 4 studio-quality `.wav` voice reference files in `services/resonance/masters/` (`bge_female_warm.wav`, `bge_female_exec.wav`, `bge_male_warm.wav`, `bge_male_exec.wav`).
+- `app/api/resonance/speak/route.ts`, `app/api/resonance/characters/route.ts`, and `lib/resonance-client.ts` already centralize all Presenz TTS routing and fallback behavior, allowing a seamless v3 engine upgrade without modifying any existing Recruitment, Development, or Learning session trigger components.
+- Modal 1.0 Serverless GPU (`NVIDIA L4`, `scaledown_window=180`) with persistent HuggingFace weight caching (`modal.Volume`) supports zero-shot voice cloning via MIT open-weight Chatterbox (`ChatterboxTurboTTS` with automatic `ChatterboxTTS` fallback) while scaling to zero during idle periods.
+
+### Alternatives Evaluated
+1. **Option A — Resonance™ v3 on Modal Serverless GPU (Chatterbox Turbo / ChatterboxTTS + 4 BGE Master WAVs, Zero Gemini Runtime) (Selected):** Full BGE vocal ownership via zero-shot voice cloning from local mastered WAVs, scale-to-zero L4 GPU pricing, persistent HuggingFace model cache volume, automated GitHub Actions deployment, and zero third-party TTS or Gemini runtime coupling.
+2. **Option B — Hosted Commercial TTS / Gemini Audio Generation APIs:** Ongoing per-character/token API spend, external voice ownership constraints, and added runtime vendor coupling for every coaching playback.
+
+### Locked Decisions
+1. **Serverless GPU Engine (`services/resonance/modal_app.py`):** Modal 1.0 app (`presenz-resonance-v3`) on NVIDIA L4 (`scaledown_window=180`, `timeout=300`) with persistent `presenz-resonance-hf-cache` volume, `presenz-resonance-secrets` (`JDV_SERVICE_KEY` validated via `hmac.compare_digest`), `ChatterboxTurboTTS` → `ChatterboxTTS` fallback, Markdown sanitization, sentence-aware chunking (<= 420 chars, `0.16s` gap, `0.90` peak normalization, 16-bit PCM WAV), and CUDA-safe inference locking.
+2. **BGE 4-Master Mapping:** `vera`/`charlotte` → `bge_female_warm.wav`; `sloane`/`patricia` → `bge_female_exec.wav`; `grove`/`marco`/`coach`/`ravi` → `bge_male_warm.wav`; `narrator`/`declan`/`jerry`/`sterling`/`echo`/`gisclerc` → `bge_male_exec.wav`.
+3. **CI/CD Automation (`.github/workflows/deploy-resonance.yml`):** Automated deployment on `workflow_dispatch` and `main` pushes touching `services/resonance/**` or the workflow file, reading all credentials strictly from GitHub Actions secrets (`MODAL_TOKEN_ID`, `MODAL_TOKEN_SECRET`, `JDV_SERVICE_KEY`).
+4. **Presenz API & Client Upgrade (`app/api/resonance/speak/route.ts`, `app/api/resonance/characters/route.ts`, `lib/resonance-client.ts`):** `maxDuration = 60`, `55s` cold-start timeout, Markdown speech cleaning, forwarded `X-Resonance-Version`/`X-Voice-Master`/`X-Engine-Variant` headers, `engineType: 'resonance-v3-bge-cloning'`, bounded 30-entry in-memory Blob replay cache, and upgraded quality-tiered Web Speech offline fallback (`0.95`–`1.03` pitch). All existing module trigger components remain unchanged per founder sign-off (A3).
