@@ -21,7 +21,6 @@ import InterviewSessionActive, {
   type InterviewVisualPayload,
 } from "@/components/sessions/InterviewSessionActive";
 import CameraOptInControl from "@/components/sessions/CameraOptInControl";
-import { EvaluationPreviewCard } from "@/components/evaluation/EvaluationPreviewCard";
 import type { QuestionRecord as HookQuestionRecord } from "@/components/sessions/useInterviewSession";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -513,9 +512,6 @@ export default function InterviewPrepPage() {
           </button>
         </div>
       </div>
-
-      {/* Pre-Session Evaluation Transparency Preview (setup view only) */}
-      <EvaluationPreviewCard module="recruitment" className="mb-6" />
 
       {/* Session setup */}
       <div className="space-y-5">

@@ -16,7 +16,6 @@ import SpeechSessionRoom, {
   type SpeechVisualSubmissionPayload,
 } from "@/components/sessions/SpeechSessionRoom";
 import CameraOptInControl from "@/components/sessions/CameraOptInControl";
-import { EvaluationPreviewCard } from "@/components/evaluation/EvaluationPreviewCard";
 import type { NonverbalAnalysisResult } from "@/lib/nonverbal-brain";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -295,9 +294,6 @@ export default function OratePracticeSession() {
       {/* ── STEP 1: SETUP ─────────────────────────────────────────────────── */}
       {phase === "setup" && (
         <div className="space-y-6">
-          {/* Pre-Session Evaluation Transparency Preview (setup phase only) */}
-          <EvaluationPreviewCard module="development" />
-
           {/* Drill type */}
           <div>
             <label className="block text-edge/70 text-xs font-semibold uppercase tracking-wider mb-3">

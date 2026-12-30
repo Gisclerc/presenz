@@ -2,6 +2,7 @@ import { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, FileText, Mail, Mic, DollarSign } from "lucide-react";
 import IntakeGate from "@/components/intake/IntakeGate";
+import { EvaluationPreviewCard } from "@/components/evaluation/EvaluationPreviewCard";
 
 export const dynamic = "force-dynamic";
 
@@ -76,6 +77,9 @@ export default async function LandItPage() {
           market with precision and confidence.
         </p>
       </div>
+
+      {/* Pre-Session Evaluation Transparency Preview */}
+      <EvaluationPreviewCard module="recruitment" className="mb-8" />
 
       {/* Tool Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">

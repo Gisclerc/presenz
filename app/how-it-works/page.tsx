@@ -75,36 +75,6 @@ const evaluationPillars = [
   },
 ];
 
-const moduleBreakdowns = [
-  {
-    name: "Recruitment",
-    title: "Before You Start: Recruitment",
-    pills: ["Structure", "Clarity", "Specificity", "Relevance"],
-    body: "You are scored on Structure, Clarity, Specificity, and Relevance—grounded in SHRM and NACE standards plus STAR, Problem-Solving, and Decision frameworks. Recruiters and admissions teams look for concrete evidence over vague summaries, so every note shows what earns a callback. Prompts and feedback adapt to your role, industry, career level or 4-tier academic stage, practice focus, and challenge.",
-    topBarClass: "bg-signal",
-    badgeClass: "bg-signal/15 border-signal/35 text-signal",
-    pillClass: "bg-signal/15 border-signal/30 text-clean",
-  },
-  {
-    name: "Development",
-    title: "Before You Start: Development",
-    pills: ["110–175 WPM", "Two-Tier Fillers", "Clarity", "Structure", "Presence"],
-    body: "We measure Pacing (110–175 WPM; ideal 130–160 WPM) and two-tier Filler Rate (strict um/uh/like tics; contextual markers at 3+ uses) mathematically—helping listeners stay engaged and remember your point. Clarity, Structure, and Presence draw on TED, Toastmasters, David JP Phillips, and Vanessa Van Edwards craft. Optional on-device camera coaching tracks Spotlight lens anchoring and Power Zone posture and gestures against your opening 5-second baseline.",
-    topBarClass: "bg-gradient-to-r from-edge via-clean to-edge/70",
-    badgeClass: "bg-clean/10 border-edge/35 text-clean",
-    pillClass: "bg-clean/10 border-edge/30 text-clean",
-  },
-  {
-    name: "Learning",
-    title: "Before You Start: Learning",
-    pills: ["Composure", "Communication", "Decision Quality", "S–D Debrief"],
-    body: "Each turn scores Composure, Communication, and Decision Quality, ending with an S/A/B/C/D debrief you can act on immediately. Inspired by Chris Voss tactical composure—plus Joe Navarro and Paul Ekman FACS clusters with optional on-device camera coaching, never single-cue lie detection—this trains calm, clear judgment under pressure. Opponent difficulty adapts to your role, industry, pressure preference, and training goals.",
-    topBarClass: "bg-cleared",
-    badgeClass: "bg-cleared/15 border-cleared/35 text-cleared",
-    pillClass: "bg-cleared/15 border-cleared/30 text-clean",
-  },
-];
-
 export default function HowItWorksPage() {
   return (
     <main>
@@ -187,46 +157,6 @@ export default function HowItWorksPage() {
                 </div>
               );
             })}
-          </div>
-
-          {/* Compact 3-Module Breakdown (Option B2 / B3 / B4) */}
-          <div className="mb-12">
-            <h3 className="text-edge text-xs font-black uppercase tracking-widest mb-4">
-              How Each Training Module Evaluates You
-            </h3>
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-              {moduleBreakdowns.map((mod) => (
-                <div
-                  key={mod.name}
-                  className="relative overflow-hidden rounded-2xl bg-chamber/80 border border-edge/15 flex flex-col"
-                >
-                  <div className={`h-1 w-full ${mod.topBarClass}`} aria-hidden="true" />
-                  <div className="p-5 sm:p-6 flex flex-col flex-1">
-                    <span
-                      className={`inline-flex self-start items-center px-2.5 py-0.5 rounded-full border text-[11px] font-bold uppercase tracking-wider mb-2.5 ${mod.badgeClass}`}
-                    >
-                      {mod.name}
-                    </span>
-                    <h4 className="text-clean font-bold text-base leading-snug mb-3">
-                      {mod.title}
-                    </h4>
-                    <div className="flex flex-wrap gap-1.5 mb-3.5">
-                      {mod.pills.map((pill) => (
-                        <span
-                          key={pill}
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${mod.pillClass}`}
-                        >
-                          {pill}
-                        </span>
-                      ))}
-                    </div>
-                    <p className="text-edge/85 text-xs sm:text-sm leading-relaxed flex-1">
-                      {mod.body}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
           </div>
 
           {/* Prominent Your Baseline, Your Privacy Callout */}

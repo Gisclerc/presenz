@@ -2,6 +2,7 @@ import { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Mic, BarChart2, BookOpen, Target, Flame } from "lucide-react";
 import IntakeGate from "@/components/intake/IntakeGate";
+import { EvaluationPreviewCard } from "@/components/evaluation/EvaluationPreviewCard";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { pool } from "@/lib/db";
@@ -139,6 +140,9 @@ export default async function OratePage() {
           </div>
         </div>
       )}
+
+      {/* Pre-Session Evaluation Transparency Preview */}
+      <EvaluationPreviewCard module="development" className="mb-8" />
 
       {/* What Development measures */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
