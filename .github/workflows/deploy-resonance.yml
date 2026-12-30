@@ -37,11 +37,14 @@ jobs:
             exit 1
           fi
 
+      - name: Verify modal_app.py Python syntax
+        run: python3 -m py_compile services/resonance/modal_app.py
+
       - name: Sync Modal secret and deploy Resonance v3
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
           JDV_SERVICE_KEY: ${{ secrets.JDV_SERVICE_KEY }}
         run: |
-          modal secret create presenz-resonance-secrets JDV_SERVICE_KEY="$JDV_SERVICE_KEY" --force
+          modal secret create --force presenz-resonance-secrets JDV_SERVICE_KEY="$JDV_SERVICE_KEY"
           modal deploy services/resonance/modal_app.py

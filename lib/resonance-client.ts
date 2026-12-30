@@ -108,11 +108,11 @@ function getBrowserVoices(): SpeechSynthesisVoice[] {
       const updated = window.speechSynthesis.getVoices();
       if (updated.length > 0) {
         cachedBrowserVoices = updated;
+        window.speechSynthesis.removeEventListener(
+          "voiceschanged",
+          handleVoicesChanged
+        );
       }
-      window.speechSynthesis.removeEventListener(
-        "voiceschanged",
-        handleVoicesChanged
-      );
     };
     window.speechSynthesis.addEventListener(
       "voiceschanged",

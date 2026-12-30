@@ -257,15 +257,22 @@ class ResonanceEngine:
                 f"Missing required BGE master WAV files in /app/masters: {', '.join(missing)}"
             )
 
-        # Load ChatterboxTurboTTS first; fall back cleanly to ChatterboxTTS
+        # Load ChatterboxTurboTTS via public snapshot_download (no HF_TOKEN required);
+        # fall back cleanly to ChatterboxTTS if Turbo load fails
         try:
             from chatterbox.tts_turbo import ChatterboxTurboTTS
+            from huggingface_hub import snapshot_download
 
             print(
-                "[Resonance™ v3] Loading ChatterboxTurboTTS on CUDA...",
+                "[Resonance™ v3] Downloading/loading ResembleAI/chatterbox-turbo on CUDA...",
                 flush=True,
             )
-            self.model = ChatterboxTurboTTS.from_pretrained(device="cuda")
+            ckpt_dir = snapshot_download(
+                repo_id="ResembleAI/chatterbox-turbo",
+                token=os.getenv("HF_TOKEN") or False,
+                allow_patterns=["*.safetensors", "*.json", "*.txt", "*.pt", "*.model"],
+            )
+            self.model = ChatterboxTurboTTS.from_local(ckpt_dir, device="cuda")
             self.engine_variant = "chatterbox-turbo"
         except Exception as turbo_err:
             print(

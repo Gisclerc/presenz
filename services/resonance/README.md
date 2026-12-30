@@ -88,6 +88,6 @@ Configure these in Vercel Project Settings for Presenz:
 
 ### Manual Deploy (Local CLI)
 ```bash
-modal secret create presenz-resonance-secrets JDV_SERVICE_KEY="<your-service-key>" --force
+modal secret create --force presenz-resonance-secrets JDV_SERVICE_KEY="<your-service-key>"
 modal deploy services/resonance/modal_app.py
 ```
