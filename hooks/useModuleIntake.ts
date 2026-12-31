@@ -4,11 +4,12 @@
 // hooks/useModuleIntake.ts — Presenz Module Intake Hook (Cross-Module Sync)
 // Sprint: DEC-007 Unified Cross-Module Profile Sync
 //
-// Manages intake modal visibility, cross-module preference persistence,
-// shared profile resolution, and AI context delivery for all three modules.
+// Manages intake modal visibility, user-scoped cross-module preference
+// persistence, shared profile resolution, and AI context delivery for all
+// three Presenz modules.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useSession } from "@/lib/auth-client";
 import {
   experienceToDevelopmentDefaults,
@@ -60,15 +61,33 @@ export interface UseModuleIntakeReturn {
   refetch: () => void;
 }
 
-// ─── localStorage helpers ─────────────────────────────────────────────────────
+// ─── User-scoped localStorage helpers ─────────────────────────────────────────
 
-function localKey(module: Module): string {
-  return `presenz_intake_${module}`;
+export function getIntakeLocalKey(module: Module, userId?: string | null): string {
+  return `presenz_intake_${module}_${userId || "guest"}`;
 }
 
-function readLocal(module: Module): Record<string, unknown> | null {
+export function clearAllIntakeLocalCache(): void {
+  if (typeof window === "undefined") return;
   try {
-    const raw = localStorage.getItem(localKey(module));
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith("presenz_intake_")) {
+        keysToRemove.push(k);
+      }
+    }
+    for (const k of keysToRemove) {
+      localStorage.removeItem(k);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function readLocal(module: Module, userId?: string | null): Record<string, unknown> | null {
+  try {
+    const raw = localStorage.getItem(getIntakeLocalKey(module, userId));
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
@@ -87,17 +106,21 @@ function parseSyncedFrom(val: unknown): "recruitment" | "learning" | null {
 
 /**
  * Local-only cross-module synthesis used for guests or when offline.
+ * Strictly scoped to the provided userId (or "guest").
  */
-function buildLocalCrossModuleState(module: Module): {
+function buildLocalCrossModuleState(
+  module: Module,
+  userId?: string | null
+): {
   effective: Record<string, unknown> | null;
   sharedProfile: SharedProfile | null;
   syncedFrom: "recruitment" | "learning" | null;
   completed: boolean;
   skipped: boolean;
 } {
-  const rec = readLocal("recruitment");
-  const dev = readLocal("development");
-  const learn = readLocal("learning");
+  const rec = readLocal("recruitment", userId);
+  const dev = readLocal("development", userId);
+  const learn = readLocal("learning", userId);
   const target = module === "recruitment" ? rec : module === "development" ? dev : learn;
 
   const recInd = cleanStr(rec?.recruitment_industry);
@@ -240,6 +263,7 @@ export function useModuleIntake(module: Module): UseModuleIntakeReturn {
   const [syncedFrom, setSyncedFrom] = useState<"recruitment" | "learning" | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [fetchTick, setFetchTick] = useState(0);
+  const prevUserIdRef = useRef<string | null | undefined>(undefined);
 
   const refetch = useCallback(() => setFetchTick((t) => t + 1), []);
 
@@ -251,10 +275,19 @@ export function useModuleIntake(module: Module): UseModuleIntakeReturn {
     async function load() {
       setIsLoading(true);
 
-      // 1. Build local fallback (supports guest cross-module sync + offline fallback)
-      const localState = buildLocalCrossModuleState(module);
+      // Clear in-memory state immediately if the signed-in account changed
+      if (prevUserIdRef.current !== undefined && prevUserIdRef.current !== userId) {
+        setIntakeData(null);
+        setSharedProfile(null);
+        setSyncedFrom(null);
+        setShowIntakeModal(false);
+      }
+      prevUserIdRef.current = userId;
 
-      // 2. If authenticated, fetch from DB (DB wins)
+      // 1. Build user-scoped local fallback (for guest mode or network failures)
+      const localState = buildLocalCrossModuleState(module, userId);
+
+      // 2. If authenticated, fetch from DB (DB is authoritative — never bleed another user's cache)
       if (userId) {
         try {
           const res = await fetch(`/api/user/module-preferences?module=${module}`);
@@ -270,22 +303,21 @@ export function useModuleIntake(module: Module): UseModuleIntakeReturn {
               const skipped = Boolean(dbPrefs?.intake_skipped);
               const resolvedSyncedFrom = parseSyncedFrom(effective?.synced_from);
 
-              setSharedProfile(
-                dbShared &&
-                  (dbShared.industry ||
-                    dbShared.role ||
-                    dbShared.experience ||
-                    dbShared.pressureLevel)
-                  ? dbShared
-                  : null
-              );
-              setSyncedFrom(resolvedSyncedFrom);
-
               if (effective) {
+                setSharedProfile(
+                  dbShared &&
+                    (dbShared.industry ||
+                      dbShared.role ||
+                      dbShared.experience ||
+                      dbShared.pressureLevel)
+                    ? dbShared
+                    : null
+                );
+                setSyncedFrom(resolvedSyncedFrom);
                 setIntakeData(effective);
                 try {
                   localStorage.setItem(
-                    localKey(module),
+                    getIntakeLocalKey(module, userId),
                     JSON.stringify({
                       ...effective,
                       __completed: completed,
@@ -298,26 +330,37 @@ export function useModuleIntake(module: Module): UseModuleIntakeReturn {
                 setShowIntakeModal(
                   shouldShowModalForModule(module, effective, completed, skipped)
                 );
-              } else if (localState.effective) {
-                setIntakeData(localState.effective);
-                setSharedProfile(localState.sharedProfile);
-                setSyncedFrom(localState.syncedFrom);
-                setShowIntakeModal(
-                  shouldShowModalForModule(
-                    module,
-                    localState.effective,
-                    localState.completed,
-                    localState.skipped
-                  )
-                );
               } else {
+                // DB authoritatively reports no preferences and no cross-module prefill
+                // for this authenticated user: clear any stale cache for this key and
+                // show a fresh blank intake modal.
+                try {
+                  localStorage.removeItem(getIntakeLocalKey(module, userId));
+                } catch {
+                  // ignore storage errors
+                }
                 setIntakeData(null);
+                setSharedProfile(null);
+                setSyncedFrom(null);
                 setShowIntakeModal(true);
               }
             }
+          } else if (!cancelled) {
+            // Non-OK response: fall back strictly to this userId's scoped cache
+            setIntakeData(localState.effective);
+            setSharedProfile(localState.sharedProfile);
+            setSyncedFrom(localState.syncedFrom);
+            setShowIntakeModal(
+              shouldShowModalForModule(
+                module,
+                localState.effective,
+                localState.completed,
+                localState.skipped
+              )
+            );
           }
         } catch {
-          // Network error: fall back to localStorage
+          // Network error: fall back strictly to this userId's scoped cache
           if (!cancelled) {
             setIntakeData(localState.effective);
             setSharedProfile(localState.sharedProfile);
@@ -333,7 +376,7 @@ export function useModuleIntake(module: Module): UseModuleIntakeReturn {
           }
         }
       } else {
-        // Guest: localStorage cross-module synthesis
+        // Guest: guest-scoped localStorage cross-module synthesis
         if (!cancelled) {
           setIntakeData(localState.effective);
           setSharedProfile(localState.sharedProfile);
@@ -371,9 +414,12 @@ export function useModuleIntake(module: Module): UseModuleIntakeReturn {
       let nextSyncedFrom: "recruitment" | "learning" | null =
         module === "development" ? syncedFrom : null;
 
-      // Save optimistically to localStorage first
+      // Save optimistically to user-scoped localStorage first
       try {
-        localStorage.setItem(localKey(module), JSON.stringify(nextEffective));
+        localStorage.setItem(
+          getIntakeLocalKey(module, userId),
+          JSON.stringify(nextEffective)
+        );
       } catch {
         // ignore storage errors
       }
@@ -410,7 +456,10 @@ export function useModuleIntake(module: Module): UseModuleIntakeReturn {
               nextShared = serverShared;
             }
             try {
-              localStorage.setItem(localKey(module), JSON.stringify(nextEffective));
+              localStorage.setItem(
+                getIntakeLocalKey(module, userId),
+                JSON.stringify(nextEffective)
+              );
             } catch {
               // ignore storage errors
             }
@@ -423,7 +472,7 @@ export function useModuleIntake(module: Module): UseModuleIntakeReturn {
           console.warn("[useModuleIntake] DB save failed, localStorage saved");
         }
 
-        // Invalidate sibling localStorage caches when shared career fields change
+        // Invalidate sibling user-scoped localStorage caches when shared career fields change
         // so navigating directly to another module always hydrates fresh synced DB values.
         if (module === "recruitment" || module === "learning") {
           try {
@@ -432,7 +481,7 @@ export function useModuleIntake(module: Module): UseModuleIntakeReturn {
                 ? ["learning", "development"]
                 : ["recruitment", "development"];
             for (const sib of siblings) {
-              localStorage.removeItem(localKey(sib));
+              localStorage.removeItem(getIntakeLocalKey(sib, userId));
             }
           } catch {
             // ignore storage errors
@@ -440,7 +489,7 @@ export function useModuleIntake(module: Module): UseModuleIntakeReturn {
         }
       } else {
         // Guest mode: preserve synthesized shared profile immediately
-        const rebuilt = buildLocalCrossModuleState(module);
+        const rebuilt = buildLocalCrossModuleState(module, null);
         if (rebuilt.effective) {
           nextEffective = {
             ...rebuilt.effective,
@@ -473,7 +522,10 @@ export function useModuleIntake(module: Module): UseModuleIntakeReturn {
   const skipIntake = useCallback(() => {
     const localPayload = { ...(intakeData ?? {}), __skipped: true, __completed: false };
     try {
-      localStorage.setItem(localKey(module), JSON.stringify(localPayload));
+      localStorage.setItem(
+        getIntakeLocalKey(module, userId),
+        JSON.stringify(localPayload)
+      );
     } catch {
       // ignore storage errors
     }

@@ -16,6 +16,7 @@ import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useSession, signOut } from "@/lib/auth-client";
+import { clearAllIntakeLocalCache } from "@/hooks/useModuleIntake";
 import { LogOut, Settings, User, ChevronDown } from "lucide-react";
 
 interface UserMenuProps {
@@ -72,9 +73,11 @@ export function UserMenu({ size = 32 }: UserMenuProps) {
 
   async function handleSignOut() {
     setOpen(false);
+    clearAllIntakeLocalCache();
     await signOut({
       fetchOptions: {
         onSuccess: () => {
+          clearAllIntakeLocalCache();
           router.push("/");
           router.refresh();
         },

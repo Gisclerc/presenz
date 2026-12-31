@@ -23,6 +23,7 @@ import InterviewSessionActive, {
 import CameraOptInControl from "@/components/sessions/CameraOptInControl";
 import type { QuestionRecord as HookQuestionRecord } from "@/components/sessions/useInterviewSession";
 import { PRESENZ_INDUSTRIES } from "@/lib/intake-context";
+import { getIntakeLocalKey } from "@/hooks/useModuleIntake";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Setup page data
@@ -250,8 +251,12 @@ export default function InterviewPrepPage() {
       }
     }
 
+    // Wait until auth session has loaded before reading user-scoped cache
+    if (!isLoaded) return;
+
+    const scopedKey = getIntakeLocalKey("recruitment", userId);
     try {
-      const raw = localStorage.getItem("presenz_intake_recruitment");
+      const raw = localStorage.getItem(scopedKey);
       if (raw) {
         const parsed = JSON.parse(raw) as Record<string, unknown>;
         applyIntakePrefill(parsed);
@@ -260,7 +265,7 @@ export default function InterviewPrepPage() {
 
     // Always hydrate authoritative cross-module prefill from DB when authenticated
     // so profiles entered in Learning carry into Mock Interview immediately.
-    if (isLoaded && userId) {
+    if (userId) {
       let cancelled = false;
       fetch("/api/user/module-preferences?module=recruitment")
         .then((res) => (res.ok ? res.json() : null))
@@ -271,13 +276,17 @@ export default function InterviewPrepPage() {
             applyIntakePrefill(prefs);
             try {
               localStorage.setItem(
-                "presenz_intake_recruitment",
+                scopedKey,
                 JSON.stringify({
                   ...prefs,
                   __completed: !!json.preferences?.intake_completed_at,
                   __skipped: !!json.preferences?.intake_skipped,
                 })
               );
+            } catch {}
+          } else {
+            try {
+              localStorage.removeItem(scopedKey);
             } catch {}
           }
         })

@@ -19,6 +19,7 @@ import SpeechSessionRoom, {
 import CameraOptInControl from "@/components/sessions/CameraOptInControl";
 import type { NonverbalAnalysisResult } from "@/lib/nonverbal-brain";
 import { EXPERIENCE_LABELS } from "@/lib/intake-context";
+import { getIntakeLocalKey } from "@/hooks/useModuleIntake";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -212,6 +213,9 @@ export default function DevelopmentPracticeSession() {
   const [cameraOptIn, setCameraOptIn] = useState(false);
 
   useEffect(() => {
+    if (!effectivelyLoaded) return;
+
+    const scopedKey = getIntakeLocalKey("development", userId);
     const applyDevContext = (ctx: Record<string, unknown>) => {
       setIntakeContext(ctx);
       const rawAud =
@@ -225,7 +229,7 @@ export default function DevelopmentPracticeSession() {
     };
 
     try {
-      const raw = localStorage.getItem("presenz_intake_development");
+      const raw = localStorage.getItem(scopedKey);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
@@ -241,11 +245,17 @@ export default function DevelopmentPracticeSession() {
         .then((data) => {
           if (cancelled || !data) return;
           const resolved = (data.prefill ?? data.preferences) as Record<string, unknown> | null;
-          if (!resolved) return;
+          if (!resolved) {
+            setIntakeContext(null);
+            try {
+              localStorage.removeItem(scopedKey);
+            } catch {}
+            return;
+          }
           applyDevContext(resolved);
           try {
             localStorage.setItem(
-              "presenz_intake_development",
+              scopedKey,
               JSON.stringify({
                 ...resolved,
                 __completed: !!data.preferences?.intake_completed_at,
@@ -259,7 +269,7 @@ export default function DevelopmentPracticeSession() {
         cancelled = true;
       };
     }
-  }, [effectivelySignedIn]);
+  }, [effectivelyLoaded, effectivelySignedIn, userId]);
 
   // ─── Analysis state ──────────────────────────────────────────────────────
   const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);

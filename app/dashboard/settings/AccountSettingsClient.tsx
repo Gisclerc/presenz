@@ -29,6 +29,7 @@ import {
   persistClientFocusModule,
 } from "@/lib/module-focus";
 import { ResetProfileDataCard } from "@/components/settings/ResetProfileDataCard";
+import { clearAllIntakeLocalCache } from "@/hooks/useModuleIntake";
 
 const CLIENT_STORAGE_KEYS = [
   "presenz_onboarding",
@@ -191,6 +192,7 @@ export default function AccountSettingsClient() {
       }
 
       try {
+        clearAllIntakeLocalCache();
         for (const key of CLIENT_STORAGE_KEYS) {
           localStorage.removeItem(key);
         }

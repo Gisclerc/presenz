@@ -32,6 +32,7 @@ import {
   normalizePressureLevel,
   type PressureLevel,
 } from "@/lib/intake-context";
+import { getIntakeLocalKey } from "@/hooks/useModuleIntake";
 import { useMicInput } from "@/components/sessions/useMicInput";
 import { useVisualPresence } from "@/hooks/useVisualPresence";
 import CameraOptInControl, {
@@ -311,9 +312,10 @@ function LearningSessionContent() {
     let cancelled = false;
 
     const hydrateIntake = async () => {
+      const scopedKey = getIntakeLocalKey("learning", userId);
       let localParsed: Record<string, unknown> | null = null;
       try {
-        const raw = localStorage.getItem("presenz_intake_learning");
+        const raw = localStorage.getItem(scopedKey);
         if (raw) {
           localParsed = JSON.parse(raw) as Record<string, unknown>;
         }
@@ -335,16 +337,24 @@ function LearningSessionContent() {
             if (resolvedPrefs) {
               setIntakeContext(resolvedPrefs);
               try {
-                localStorage.setItem("presenz_intake_learning", JSON.stringify(resolvedPrefs));
+                localStorage.setItem(scopedKey, JSON.stringify(resolvedPrefs));
               } catch {
                 // Ignore storage quota errors
               }
-              setIntakeHydrated(true);
-              return;
+            } else {
+              // Authoritative empty DB for this user — never bleed stale local cache
+              setIntakeContext(null);
+              try {
+                localStorage.removeItem(scopedKey);
+              } catch {
+                // Ignore storage errors
+              }
             }
+            setIntakeHydrated(true);
+            return;
           }
         } catch {
-          // Fall back to localStorage below
+          // Fall back to user-scoped localStorage below
         }
       }
 

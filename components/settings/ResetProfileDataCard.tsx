@@ -8,6 +8,7 @@ import {
   MODULE_FOCUS_COOKIE,
   persistClientFocusModule,
 } from "@/lib/module-focus";
+import { clearAllIntakeLocalCache } from "@/hooks/useModuleIntake";
 
 const CLIENT_STORAGE_KEYS = [
   "presenz_onboarding",
@@ -35,6 +36,7 @@ export function ResetProfileDataCard() {
 
       // Clear local intake/onboarding cache and single-module focus state
       try {
+        clearAllIntakeLocalCache();
         for (const key of CLIENT_STORAGE_KEYS) {
           localStorage.removeItem(key);
         }
