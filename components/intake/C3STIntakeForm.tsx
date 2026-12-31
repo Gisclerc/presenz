@@ -83,9 +83,19 @@ export default function C3STIntakeForm({ prefillData, onSubmit, onSkip }: Props)
     typeof prefillData?.c3st_industry === "string"
       ? prefillData.c3st_industry.trim()
       : "";
+  const prefilledRole =
+    typeof prefillData?.c3st_role === "string"
+      ? prefillData.c3st_role.trim()
+      : "";
+  const prefilledPressure =
+    typeof prefillData?.c3st_pressure_level === "string"
+      ? prefillData.c3st_pressure_level.trim()
+      : "";
   const isCustomPrefill =
     prefilledIndustry.length > 0 && !INDUSTRIES.includes(prefilledIndustry);
-  const isEditing = Boolean(prefilledIndustry);
+  const isEditing = Boolean(
+    prefilledIndustry || prefilledRole || prefilledPressure
+  );
 
   const [industry, setIndustry] = useState<string>(
     isCustomPrefill ? "Other" : prefilledIndustry
@@ -155,11 +165,15 @@ export default function C3STIntakeForm({ prefillData, onSubmit, onSkip }: Props)
 
       {/* Industry */}
       <div>
-        <label className="block text-edge/80 text-xs font-semibold uppercase tracking-wider mb-2">
+        <label
+          htmlFor="c3st-industry"
+          className="block text-edge/80 text-xs font-semibold uppercase tracking-wider mb-2"
+        >
           What industry are you in?
         </label>
         <div className="relative">
           <select
+            id="c3st-industry"
             value={industry}
             onChange={(e) => setIndustry(e.target.value)}
             className="w-full bg-obsidian/60 border border-edge/20 text-clean rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-cleared/60 transition-colors appearance-none cursor-pointer"
@@ -181,6 +195,7 @@ export default function C3STIntakeForm({ prefillData, onSubmit, onSkip }: Props)
         {industry === "Other" && (
           <input
             type="text"
+            aria-label="Custom industry"
             placeholder="Type your industry"
             value={customIndustry}
             onChange={(e) => setCustomIndustry(e.target.value)}
@@ -197,10 +212,14 @@ export default function C3STIntakeForm({ prefillData, onSubmit, onSkip }: Props)
 
       {/* Role */}
       <div>
-        <label className="block text-edge/80 text-xs font-semibold uppercase tracking-wider mb-2">
+        <label
+          htmlFor="c3st-role"
+          className="block text-edge/80 text-xs font-semibold uppercase tracking-wider mb-2"
+        >
           What&apos;s your role?
         </label>
         <input
+          id="c3st-role"
           type="text"
           placeholder="e.g. Security Officer, Team Lead, Sales Director, Nurse, MBA Student"
           value={role}
@@ -218,6 +237,7 @@ export default function C3STIntakeForm({ prefillData, onSubmit, onSkip }: Props)
           {PRESSURE_LEVELS.map((opt) => (
             <button
               key={opt.value}
+              type="button"
               role="radio"
               aria-checked={pressureLevel === opt.value}
               onClick={() => setPressureLevel(opt.value)}
@@ -254,6 +274,8 @@ export default function C3STIntakeForm({ prefillData, onSubmit, onSkip }: Props)
             return (
               <button
                 key={opt.value}
+                type="button"
+                aria-pressed={checked}
                 onClick={() => toggleGoal(opt.value)}
                 disabled={disabled}
                 className={`w-full px-4 py-3 rounded-xl border text-left transition-all duration-150 flex items-center gap-3 ${
@@ -283,6 +305,7 @@ export default function C3STIntakeForm({ prefillData, onSubmit, onSkip }: Props)
       {/* CTAs */}
       <div className="flex flex-col gap-2 pt-1">
         <button
+          type="button"
           onClick={handleSubmit}
           disabled={submitting}
           className="w-full bg-cleared/20 hover:bg-cleared/30 border border-cleared/40 text-clean font-bold py-3.5 rounded-full transition-all flex items-center justify-center gap-2 disabled:opacity-60"
@@ -295,6 +318,7 @@ export default function C3STIntakeForm({ prefillData, onSubmit, onSkip }: Props)
           <ArrowRight size={16} />
         </button>
         <button
+          type="button"
           onClick={onSkip}
           className="w-full text-edge/50 hover:text-edge text-xs py-2 transition-colors"
         >

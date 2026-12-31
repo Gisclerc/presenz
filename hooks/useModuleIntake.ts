@@ -177,11 +177,16 @@ export function useModuleIntake(module: Module): UseModuleIntakeReturn {
       if (userId) {
         // Save to DB
         try {
-          await fetch("/api/user/module-preferences", {
+          const res = await fetch("/api/user/module-preferences", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ module, ...data, intake_skipped: false }),
           });
+          if (!res.ok) {
+            console.warn(
+              `[useModuleIntake] DB save failed with HTTP ${res.status}; localStorage fallback preserved`
+            );
+          }
         } catch {
           // DB save failed — localStorage already has it
           console.warn("[useModuleIntake] DB save failed, localStorage saved");

@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
@@ -51,6 +52,132 @@ interface AdaptiveScenario {
   maxTurns: number;
   difficulty: PressureLevel;
   isAdaptive: boolean;
+}
+
+type PublicAdaptiveScenario = Omit<AdaptiveScenario, "systemPrompt">;
+
+const PREVIEW_TOKEN_TTL_MS = 30 * 60_000;
+
+function getPreviewSigningSecret(): string | null {
+  const secret =
+    process.env.BETTER_AUTH_SECRET?.trim() ||
+    process.env.DATABASE_URL?.trim() ||
+    "";
+  return secret ? secret : null;
+}
+
+function signPreviewToken(
+  scenario: AdaptiveScenario,
+  userId: string,
+  scenarioId: string
+): string | null {
+  const secret = getPreviewSigningSecret();
+  if (!secret) return null; // Fail-closed: never emit unsigned tokens
+
+  const payload = {
+    userId,
+    scenarioId,
+    exp: Date.now() + PREVIEW_TOKEN_TTL_MS,
+    scenario,
+  };
+  const payloadB64 = Buffer.from(JSON.stringify(payload), "utf8").toString(
+    "base64url"
+  );
+  const sigB64 = createHmac("sha256", secret)
+    .update(payloadB64)
+    .digest("base64url");
+  return `${payloadB64}.${sigB64}`;
+}
+
+function verifyPreviewToken(
+  token: unknown,
+  userId: string,
+  scenarioId: string
+): AdaptiveScenario | null {
+  if (typeof token !== "string" || !token.includes(".")) return null;
+  const secret = getPreviewSigningSecret();
+  if (!secret) return null; // Fail-closed: require server signing secret
+
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const [payloadB64, sigB64] = parts;
+  if (!payloadB64 || !sigB64) return null;
+
+  try {
+    const expectedSig = createHmac("sha256", secret).update(payloadB64).digest();
+    const providedSig = Buffer.from(sigB64, "base64url");
+    if (
+      expectedSig.length !== providedSig.length ||
+      !timingSafeEqual(expectedSig, providedSig)
+    ) {
+      return null;
+    }
+
+    const decoded = JSON.parse(
+      Buffer.from(payloadB64, "base64url").toString("utf8")
+    ) as {
+      userId?: unknown;
+      scenarioId?: unknown;
+      exp?: unknown;
+      scenario?: unknown;
+    };
+
+    if (
+      decoded.userId !== userId ||
+      decoded.scenarioId !== scenarioId ||
+      typeof decoded.exp !== "number" ||
+      decoded.exp <= Date.now() ||
+      !decoded.scenario ||
+      typeof decoded.scenario !== "object" ||
+      Array.isArray(decoded.scenario)
+    ) {
+      return null;
+    }
+
+    const sc = decoded.scenario as Record<string, unknown>;
+    if (
+      typeof sc.title !== "string" ||
+      !sc.title.trim() ||
+      typeof sc.situationBriefing !== "string" ||
+      !sc.situationBriefing.trim() ||
+      typeof sc.characterName !== "string" ||
+      !sc.characterName.trim() ||
+      typeof sc.characterRole !== "string" ||
+      !sc.characterRole.trim() ||
+      typeof sc.openingLine !== "string" ||
+      !sc.openingLine.trim() ||
+      typeof sc.systemPrompt !== "string" ||
+      !sc.systemPrompt.trim()
+    ) {
+      return null;
+    }
+
+    const difficulty = normalizePressureLevel(
+      typeof sc.difficulty === "string" ? sc.difficulty : null
+    );
+    if (!difficulty) return null;
+
+    const maxTurns =
+      typeof sc.maxTurns === "number" && Number.isFinite(sc.maxTurns)
+        ? Math.min(7, Math.max(4, Math.round(sc.maxTurns)))
+        : 6;
+
+    return {
+      title: sc.title.trim(),
+      subtitle: typeof sc.subtitle === "string" ? sc.subtitle.trim() : "",
+      situationBriefing: sc.situationBriefing.trim(),
+      characterName: sc.characterName.trim(),
+      characterRole: sc.characterRole.trim(),
+      characterGender: sc.characterGender === "female" ? "female" : "male",
+      openingLine: stripMarkdown(sc.openingLine.trim()),
+      systemPrompt: sc.systemPrompt.trim(),
+      maxTurns,
+      difficulty,
+      isAdaptive: sc.isAdaptive !== false,
+    };
+  } catch {
+    return null;
+  }
 }
 
 const SCENARIO_PERSONAS: Record<string, ScenarioPersona> = {
@@ -354,12 +481,13 @@ function isTechRoleOrIndustry(role: string, industry: string): boolean {
 function containsDisallowedTechBleed(scenario: {
   title: string;
   situationBriefing: string;
+  characterName: string;
   characterRole: string;
   openingLine: string;
   systemPrompt: string;
 }): boolean {
-  const combined = `${scenario.title} ${scenario.situationBriefing} ${scenario.characterRole} ${scenario.openingLine} ${scenario.systemPrompt}`;
-  return /\b(engineering manager|software engineer|team standups?|saas|seed round|venture capital|apex technologies|apex ventures|production deploy|critical bug|shipped a critical bug|qa review)\b/i.test(
+  const combined = `${scenario.title} ${scenario.situationBriefing} ${scenario.characterName} ${scenario.characterRole} ${scenario.openingLine} ${scenario.systemPrompt}`;
+  return /\b(engineering manager|software engineer|team standups?|standups?|saas|seed round|venture capital|apex technologies|apex ventures|production deploy|critical bug|shipped a critical bug|qa review|david ortiz|sarah chen|alex rivera|marcus webb)\b/i.test(
     combined
   );
 }
@@ -862,7 +990,7 @@ interface SessionRequest {
   sessionId?: string;
   intakeContext?: C3STIntakeData;
   customFocus?: string;
-  generatedScenario?: Partial<AdaptiveScenario>;
+  previewToken?: string | null;
   turnCount?: number;
   topicOrScenario?: string | null;
   turnScores?: TurnScorePayload[];
@@ -941,7 +1069,7 @@ export async function POST(req: NextRequest) {
       sessionId,
       intakeContext,
       customFocus,
-      generatedScenario,
+      previewToken,
       topicOrScenario,
       turnScores,
     } = body;
@@ -966,7 +1094,19 @@ export async function POST(req: NextRequest) {
         customFocus,
       });
 
-      return NextResponse.json({ scenario: adaptiveScenario });
+      const { systemPrompt: _omitSystemPrompt, ...publicScenario } =
+        adaptiveScenario;
+      void _omitSystemPrompt;
+      const signedPreviewToken = signPreviewToken(
+        adaptiveScenario,
+        userId,
+        scenarioId
+      );
+
+      return NextResponse.json({
+        scenario: publicScenario as PublicAdaptiveScenario,
+        previewToken: signedPreviewToken,
+      });
     }
 
     // ------------------------------------------------------------------
@@ -984,70 +1124,22 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Unknown scenario" }, { status: 400 });
       }
 
-      const role =
-        typeof intakeContext?.c3st_role === "string"
-          ? intakeContext.c3st_role.trim()
-          : "";
-      const industry =
-        typeof intakeContext?.c3st_industry === "string"
-          ? intakeContext.c3st_industry.trim()
-          : "";
       const cleanFocus =
         typeof customFocus === "string" ? customFocus.trim().slice(0, 300) : "";
-      const targetDifficulty =
-        normalizePressureLevel(intakeContext?.c3st_pressure_level) ??
-        basePersona.difficulty;
 
-      let resolvedScenario: AdaptiveScenario;
-      if (
-        generatedScenario &&
-        typeof generatedScenario === "object" &&
-        typeof generatedScenario.systemPrompt === "string" &&
-        generatedScenario.systemPrompt.trim().length > 0 &&
-        typeof generatedScenario.openingLine === "string" &&
-        generatedScenario.openingLine.trim().length > 0
-      ) {
-        const fallbackForValidation = hasAdaptiveInputs(
-          scenarioId,
-          intakeContext,
-          cleanFocus
-        )
-          ? buildDeterministicFallbackScenario({
-              scenarioId,
-              role,
-              industry,
-              difficulty: targetDifficulty,
-              customFocus: cleanFocus,
-            })
-          : {
-              title: basePersona.title,
-              subtitle: basePersona.subtitle,
-              situationBriefing: basePersona.situationBriefing,
-              characterName: basePersona.characterName,
-              characterRole: basePersona.characterRole,
-              characterGender: basePersona.characterGender,
-              openingLine: basePersona.openingLine,
-              systemPrompt: basePersona.systemPrompt,
-              maxTurns: basePersona.maxTurns,
-              difficulty: basePersona.difficulty,
-              isAdaptive: false,
-            };
-
-        resolvedScenario = sanitizeAdaptiveScenario(
-          generatedScenario,
-          fallbackForValidation,
-          normalizePressureLevel(intakeContext?.c3st_pressure_level) ?? undefined
-        );
-        if (generatedScenario.isAdaptive === false) {
-          resolvedScenario.isAdaptive = false;
-        }
-      } else {
-        resolvedScenario = await generateAdaptiveScenario({
+      // Verify server-signed preview token; NEVER trust unsigned client payloads or systemPrompt
+      const verifiedScenario = verifyPreviewToken(
+        previewToken,
+        userId,
+        scenarioId
+      );
+      const resolvedScenario: AdaptiveScenario =
+        verifiedScenario ??
+        (await generateAdaptiveScenario({
           scenarioId,
           intakeContext,
           customFocus: cleanFocus,
-        });
-      }
+        }));
 
       // Create session record in DB (status must match session_status enum; slug goes in topic_or_scenario)
       let newSessionId = sessionId;
@@ -1172,7 +1264,8 @@ export async function POST(req: NextRequest) {
     if (action === "check") {
       try {
         const result = await pool.query(
-          `SELECT id, topic_or_scenario, turn_count, created_at FROM presenz_sessions 
+          `SELECT id, topic_or_scenario, turn_count, created_at, metadata->>'title' AS title
+           FROM presenz_sessions 
            WHERE clerk_user_id = $1 AND module = 'c3st' AND status = 'active' 
            ORDER BY created_at DESC LIMIT 1`,
           [userId]
@@ -1185,6 +1278,7 @@ export async function POST(req: NextRequest) {
             session: {
               id: session.id,
               topicOrScenario: session.topic_or_scenario,
+              title: session.title || null,
               turnCount: session.turn_count,
               createdAt: session.created_at,
             },

@@ -75,7 +75,6 @@ interface AdaptiveScenarioPreview {
   characterRole: string;
   characterGender: "female" | "male";
   openingLine: string;
-  systemPrompt: string;
   maxTurns: number;
   difficulty: PressureLevel;
   isAdaptive?: boolean;
@@ -379,6 +378,7 @@ function LearningSessionContent() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewScenario, setPreviewScenario] =
     useState<AdaptiveScenarioPreview | null>(null);
+  const [previewToken, setPreviewToken] = useState<string | null>(null);
   const [previewRequested, setPreviewRequested] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [activeTitle, setActiveTitle] = useState(scenario?.title ?? "");
@@ -427,6 +427,7 @@ function LearningSessionContent() {
   // Inline resume banner + non-blocking exit confirmation
   const [pendingResume, setPendingResume] = useState<{
     id: string;
+    title?: string | null;
     turnCount: number;
     createdAt?: string;
   } | null>(null);
@@ -550,6 +551,9 @@ function LearningSessionContent() {
       if (data?.scenario) {
         const preview = data.scenario as AdaptiveScenarioPreview;
         setPreviewScenario(preview);
+        setPreviewToken(
+          typeof data.previewToken === "string" ? data.previewToken : null
+        );
         setActiveTitle(preview.title || scenario.title);
         setActiveSubtitle(preview.subtitle || scenario.subtitle);
         setActiveBriefing(preview.situationBriefing || scenario.briefing);
@@ -615,6 +619,7 @@ function LearningSessionContent() {
         if (!cancelled && data.hasActiveSession && data.session?.topicOrScenario === scenarioId) {
           setPendingResume({
             id: data.session.id,
+            title: typeof data.session.title === "string" ? data.session.title : null,
             turnCount: typeof data.session.turnCount === "number" ? data.session.turnCount : 0,
             createdAt: data.session.createdAt,
           });
@@ -788,7 +793,7 @@ function LearningSessionContent() {
           conversationHistory: [],
           intakeContext: intakeContext ?? undefined,
           customFocus: focusParam || undefined,
-          generatedScenario: previewScenario ?? undefined,
+          previewToken: previewToken ?? undefined,
         }),
       });
 
@@ -1056,14 +1061,20 @@ function LearningSessionContent() {
   // ====================================================================
   if (phase === "briefing") {
     const isTailoring = shouldTailor && (!intakeHydrated || previewLoading);
-    const displayTitle = previewScenario?.title || activeTitle || scenario.title;
-    const displaySubtitle = previewScenario?.subtitle || activeSubtitle || scenario.subtitle;
-    const displayBriefing =
-      previewScenario?.situationBriefing || activeBriefing || scenario.briefing;
-    const displayOpponentName =
-      previewScenario?.characterName || characterName || scenario.characterName;
-    const displayOpponentRole =
-      previewScenario?.characterRole || characterRole || scenario.characterRole;
+    const tailoringMissing = shouldTailor && !previewScenario;
+    const displayTitle = previewScenario?.title || scenario.title;
+    const displaySubtitle = previewScenario?.subtitle || scenario.subtitle;
+    const displayBriefing = tailoringMissing
+      ? `Your tailored briefing for ${savedRole || "your role"}${
+          savedIndustry ? ` (${savedIndustry})` : ""
+        } couldn't load — click Regenerate Scenario or Enter Simulation to generate it fresh.`
+      : previewScenario?.situationBriefing || activeBriefing || scenario.briefing;
+    const displayOpponentName = tailoringMissing
+      ? ""
+      : previewScenario?.characterName || characterName || scenario.characterName;
+    const displayOpponentRole = tailoringMissing
+      ? ""
+      : previewScenario?.characterRole || characterRole || scenario.characterRole;
     const displayDifficulty: PressureLevel =
       previewScenario?.difficulty ?? savedPressure ?? activeDifficulty ?? scenario.difficulty;
     const diffBadge = DIFFICULTY_META[displayDifficulty];
@@ -1173,26 +1184,28 @@ function LearningSessionContent() {
               {displayBriefing}
             </p>
 
-            {/* Opponent preview chip */}
-            <div className="pt-3 border-t border-edge/10 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs">
-                <span className="w-6 h-6 rounded-full bg-obsidian/80 border border-edge/20 flex items-center justify-center flex-shrink-0">
-                  <User size={12} className="text-cleared" />
-                </span>
-                <span className="text-edge">
-                  Speaking with{" "}
-                  <span className="text-clean font-bold">
-                    {displayOpponentName}
-                  </span>{" "}
-                  · {displayOpponentRole}
-                </span>
+            {/* Opponent preview chip — hidden when tailored preview failed to prevent static bleed */}
+            {displayOpponentName && (
+              <div className="pt-3 border-t border-edge/10 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="w-6 h-6 rounded-full bg-obsidian/80 border border-edge/20 flex items-center justify-center flex-shrink-0">
+                    <User size={12} className="text-cleared" />
+                  </span>
+                  <span className="text-edge">
+                    Speaking with{" "}
+                    <span className="text-clean font-bold">
+                      {displayOpponentName}
+                    </span>{" "}
+                    · {displayOpponentRole}
+                  </span>
+                </div>
+                {previewScenario?.isAdaptive && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-cleared">
+                    <Sparkles size={11} /> Role-Adapted
+                  </span>
+                )}
               </div>
-              {previewScenario?.isAdaptive && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-cleared">
-                  <Sparkles size={11} /> Role-Adapted
-                </span>
-              )}
-            </div>
+            )}
           </div>
         )}
 
@@ -1255,7 +1268,7 @@ function LearningSessionContent() {
               Unfinished session found
             </p>
             <p className="text-edge text-xs leading-relaxed mb-4">
-              You have an unfinished {displayTitle} session ({pendingResume.turnCount}{" "}
+              You have an unfinished {pendingResume.title || displayTitle} session ({pendingResume.turnCount}{" "}
               {pendingResume.turnCount === 1 ? "turn" : "turns"} completed).
             </p>
             <div className="flex flex-col sm:flex-row gap-2.5">

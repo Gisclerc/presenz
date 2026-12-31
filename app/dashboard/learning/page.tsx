@@ -304,7 +304,7 @@ export default function LearningPage() {
     setUpdatingPressure(true);
     try {
       const payload: C3STFormData = {
-        c3st_industry: savedIndustry || "General",
+        c3st_industry: savedIndustry,
         c3st_role: savedRole,
         c3st_pressure_level: level,
         c3st_scenario_goals: scenarioGoals,
@@ -698,6 +698,19 @@ export default function LearningPage() {
                       >
                         <Lock size={14} /> Upgrade to Start
                       </Link>
+                    ) : updatingPressure ? (
+                      <button
+                        type="button"
+                        disabled
+                        className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 font-bold py-4 rounded-full opacity-60 cursor-wait"
+                        style={{
+                          backgroundColor: selected.buttonBg,
+                          color: selected.buttonText,
+                        }}
+                      >
+                        <span className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                        Saving pressure…
+                      </button>
                     ) : (
                       <Link
                         href={buildSessionHref(selected)}
