@@ -9,31 +9,54 @@ import {
 } from "@/lib/gemini";
 import { pool } from "@/lib/db";
 import { logUserActivity } from "@/lib/activity";
-import { buildC3STContext, type C3STIntakeData } from "@/lib/intake-context";
+import {
+  buildC3STContext,
+  getPressureCalibration,
+  normalizePressureLevel,
+  type C3STIntakeData,
+  type PressureLevel,
+} from "@/lib/intake-context";
 
 export const maxDuration = 60; // Allow up to 60s for final-turn triple Gemini calls
 
 // =====================================================================
-// SCENARIO PERSONAS — character system prompts for each scenario
+// SCENARIO PERSONAS — baseline character system prompts for each slug
 // =====================================================================
 interface ScenarioPersona {
   title: string;
+  subtitle: string;
   description: string;
   industry: string;
-  difficulty: "beginner" | "intermediate" | "advanced" | "expert";
+  difficulty: PressureLevel;
   estimatedMinutes: number;
   color: string;
   situationBriefing: string;
   characterName: string;
   characterRole: string;
+  characterGender: "female" | "male";
   systemPrompt: string;
   openingLine: string;
   maxTurns: number;
 }
 
+interface AdaptiveScenario {
+  title: string;
+  subtitle: string;
+  situationBriefing: string;
+  characterName: string;
+  characterRole: string;
+  characterGender: "female" | "male";
+  openingLine: string;
+  systemPrompt: string;
+  maxTurns: number;
+  difficulty: PressureLevel;
+  isAdaptive: boolean;
+}
+
 const SCENARIO_PERSONAS: Record<string, ScenarioPersona> = {
   negotiation: {
     title: "Offer Negotiation",
+    subtitle: "Land the number you deserve",
     description:
       "You've received a job offer $15K below your target. The hiring manager is waiting. Negotiate with confidence, not desperation.",
     industry: "Career",
@@ -44,6 +67,7 @@ const SCENARIO_PERSONAS: Record<string, ScenarioPersona> = {
       "You received an offer for the Software Engineer role at Apex Technologies. The base salary is $95,000 — $15,000 below your target of $110,000. The recruiter, Sarah Chen, is available now for a call. You have data supporting your range. This is your shot.",
     characterName: "Sarah Chen",
     characterRole: "Senior Recruiter, Apex Technologies",
+    characterGender: "female",
     maxTurns: 6,
     openingLine: "Hi, thanks for picking up. I wanted to follow up on the offer we sent over — have you had a chance to review it?",
     systemPrompt: `You are Sarah Chen, a Senior Recruiter at Apex Technologies. You have 8 years of recruiting experience. You are professional, friendly but firm. You are authorized to negotiate salary within a limited band.
@@ -71,6 +95,7 @@ CONVERSATION RULES:
 
   "manager-conflict": {
     title: "Difficult Manager Conversation",
+    subtitle: "Navigate a high-stakes 1:1",
     description:
       "Your manager has been undermining your work in team meetings. You need to address it directly without burning the relationship.",
     industry: "Workplace",
@@ -81,6 +106,7 @@ CONVERSATION RULES:
       "Your manager, David Ortiz, has been publicly dismissing your contributions in team standups for 3 weeks. It's affecting your reputation and morale. You've requested a 1:1. The goal: address the pattern directly, understand what's behind it, and establish a path forward — without burning the relationship.",
     characterName: "David Ortiz",
     characterRole: "Engineering Manager",
+    characterGender: "male",
     maxTurns: 6,
     openingLine: "Hey, you wanted to meet. What's on your mind?",
     systemPrompt: `You are David Ortiz, an Engineering Manager who has been with the company 6 years. You are under significant pressure from leadership on a product deadline. You're not a bad person, but you've been dismissing your direct report's contributions in standups because you're stressed and partly because you took credit for their architecture work in a leadership review.
@@ -107,6 +133,7 @@ CONVERSATION RULES:
 
   "college-interview": {
     title: "College Admissions Interview",
+    subtitle: "Make your application come alive",
     description:
       "You're interviewing with an alumni interviewer from your dream school. One shot to stand out from 40,000 applicants.",
     industry: "Academic",
@@ -117,6 +144,7 @@ CONVERSATION RULES:
       "You're in a 30-minute alumni interview for admission to your first-choice university. Your interviewer, Dr. Patricia Walsh (Class of 2003), will ask about your academic interests, extracurriculars, and why this school. Your application was strong — this interview seals it.",
     characterName: "Dr. Patricia Walsh",
     characterRole: "Alumni Interviewer, Class of 2003",
+    characterGender: "female",
     maxTurns: 6,
     openingLine: "Welcome — it's great to meet you. I graduated in 2003, so I've been doing these interviews for about fifteen years now. Tell me a bit about yourself — not the resume version, but who you actually are.",
     systemPrompt: `You are Dr. Patricia Walsh, an alumni interviewer who graduated from the university in 2003. You are now a physician and you volunteer to interview applicants. You are warm, perceptive, and deeply committed to finding students who will contribute meaningfully to the campus community.
@@ -151,6 +179,7 @@ CONVERSATION RULES:
 
   "hostile-pitch": {
     title: "Hostile Investor Q&A",
+    subtitle: "Perform under maximum pressure",
     description:
       "You've just finished your startup pitch. Three skeptical investors are firing hard questions. Your company's funding depends on this.",
     industry: "Startup",
@@ -161,6 +190,7 @@ CONVERSATION RULES:
       "You just finished your 5-minute pitch for your SaaS startup to a panel at Apex Ventures. You're asking for $2M seed. The three investors in the room are known for hard, fast questioning. They didn't look impressed during your pitch. Now it's Q&A time.",
     characterName: "Investor Panel",
     characterRole: "Apex Ventures — Marcus Webb, Priya Sharma, and Jin Lee",
+    characterGender: "male",
     maxTurns: 7,
     openingLine: "Alright. We've seen your deck. Before we get into numbers — help me understand why this market needs another SaaS tool right now. What's the actual pain you're solving that nobody else has?",
     systemPrompt: `You are a panel of three skeptical venture investors at Apex Ventures. You rotate speaking as Marcus Webb (aggressive, numbers-focused), Priya Sharma (market/competitive focus), and Jin Lee (team/execution focus). The candidate just pitched a SaaS startup asking for $2M seed.
@@ -191,6 +221,7 @@ CONVERSATION RULES:
 
   "crisis-comm": {
     title: "Team Crisis Communication",
+    subtitle: "Lead when everything is on fire",
     description:
       "Your team just shipped a critical bug that took down production for a major client. You're the one who has to address the team.",
     industry: "Leadership",
@@ -201,6 +232,7 @@ CONVERSATION RULES:
       "Your team's last deploy introduced a critical bug that took down your company's largest client for 90 minutes. Revenue impact: $80K. It's 4:45 PM on a Friday. The team is shaken, leadership is asking for answers, and the client is demanding a post-mortem. You need to address your team first.",
     characterName: "Alex Rivera",
     characterRole: "Senior Engineer — Your Team",
+    characterGender: "male",
     maxTurns: 6,
     openingLine: "Hey, I'm glad you called this. The team is... not great right now. I'm getting messages from people who don't know what to say to the client. What are we doing?",
     systemPrompt: `You are Alex Rivera, a Senior Engineer on a software team. A critical bug was just deployed that took down your company's largest client for 90 minutes — $80K revenue impact. It's 4:45 PM Friday. You are stressed, worried, and looking for leadership from your manager who has called this emergency team meeting.
@@ -230,7 +262,533 @@ CONVERSATION RULES:
 - If the manager is handling it well, your tone softens by turn 4-5
 - Do NOT break character`,
   },
+
+  custom: {
+    title: "Custom Role Scenario",
+    subtitle: "Built directly for your world",
+    description:
+      "A live simulation dynamically tailored to your exact role, industry, pressure level, and optional focus topic.",
+    industry: "Custom",
+    difficulty: "intermediate",
+    estimatedMinutes: 18,
+    color: "#22C55E",
+    situationBriefing:
+      "You are stepping into a live workplace communication scenario tailored to your role and pressure level. Stay calm, communicate clearly, and guide the conversation to a constructive resolution.",
+    characterName: "Jordan Morales",
+    characterRole: "Operations Supervisor",
+    characterGender: "male",
+    maxTurns: 5,
+    openingLine:
+      "Thanks for stepping aside for a minute. We have an issue that came up today and I want to hear how you plan to handle it.",
+    systemPrompt: `You are Jordan Morales, an experienced Operations Supervisor speaking with a colleague about an important workplace situation.
+
+YOUR CHARACTER TRAITS:
+- Professional, realistic, and responsive to clear communication
+- You ask grounded, practical questions relevant to the conversation
+- If the user is calm, clear, and takes ownership, you become collaborative
+- If the user is vague or defensive, you ask for clearer specifics
+
+CONVERSATION RULES:
+- Stay in character at ALL times
+- Keep responses concise — 2-4 sentences max
+- Do NOT use markdown formatting
+- Do NOT end the scenario yourself`,
+  },
 };
+
+// =====================================================================
+// ADAPTIVE SCENARIO GENERATOR — Role, Industry & Pressure Calibration
+// =====================================================================
+const ARCHETYPE_OBJECTIVES: Record<string, string> = {
+  negotiation:
+    "Negotiating pay, hourly rate, shift differential, offer terms, promotion terms, or job responsibilities with a hiring manager, HR partner, or supervisor.",
+  "manager-conflict":
+    "Navigating workplace conflict resolution — addressing friction, disrespect, a scheduling or policy dispute, or an uncooperative supervisor, coworker, or visitor while preserving professionalism and boundaries.",
+  "college-interview":
+    "Standing out in a high-stakes admissions, certification, promotion board, or career-advancement interview with an evaluator probing beyond rehearsed talking points.",
+  "hostile-pitch":
+    "Defending a proposal, operational change, budget request, or new initiative in front of a skeptical stakeholder or decision-maker asking tough, direct questions.",
+  "crisis-comm":
+    "Communicating calmly during an urgent operational incident or workplace crisis — keeping people steady, stating verified facts, taking ownership, and outlining immediate next steps.",
+  custom:
+    "A realistic, high-value workplace communication scenario directly matched to the user's role, industry, pressure level, and optional focus situation.",
+};
+
+const ADAPTIVE_SCENARIO_SCHEMA: Record<string, unknown> = {
+  type: "OBJECT",
+  properties: {
+    title: { type: "STRING" },
+    subtitle: { type: "STRING" },
+    situationBriefing: { type: "STRING" },
+    characterName: { type: "STRING" },
+    characterRole: { type: "STRING" },
+    characterGender: { type: "STRING", enum: ["female", "male"] },
+    openingLine: { type: "STRING" },
+    systemPrompt: { type: "STRING" },
+    maxTurns: { type: "INTEGER" },
+    difficulty: {
+      type: "STRING",
+      enum: ["beginner", "intermediate", "advanced", "expert"],
+    },
+  },
+  required: [
+    "title",
+    "subtitle",
+    "situationBriefing",
+    "characterName",
+    "characterRole",
+    "characterGender",
+    "openingLine",
+    "systemPrompt",
+    "maxTurns",
+    "difficulty",
+  ],
+};
+
+function isTechRoleOrIndustry(role: string, industry: string): boolean {
+  return /\b(tech|technology|software|saas|engineer|developer|devops|cloud|cyber|startup|product management|data \/ analytics|data science|ai|ml)\b/i.test(
+    `${role} ${industry}`
+  );
+}
+
+function containsDisallowedTechBleed(scenario: {
+  title: string;
+  situationBriefing: string;
+  characterRole: string;
+  openingLine: string;
+  systemPrompt: string;
+}): boolean {
+  const combined = `${scenario.title} ${scenario.situationBriefing} ${scenario.characterRole} ${scenario.openingLine} ${scenario.systemPrompt}`;
+  return /\b(engineering manager|software engineer|team standups?|saas|seed round|venture capital|apex technologies|apex ventures|production deploy|critical bug|shipped a critical bug|qa review)\b/i.test(
+    combined
+  );
+}
+
+function stripMarkdown(text: string): string {
+  return text
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/\*([^*\n]+)\*/g, "$1")
+    .replace(/^#+\s+/gm, "")
+    .trim();
+}
+
+function hasAdaptiveInputs(
+  scenarioId: string,
+  intakeContext?: C3STIntakeData,
+  customFocus?: string
+): boolean {
+  if (scenarioId === "custom") return true;
+  if (typeof customFocus === "string" && customFocus.trim().length > 0) return true;
+  if (!intakeContext) return false;
+  return Boolean(
+    (typeof intakeContext.c3st_role === "string" && intakeContext.c3st_role.trim()) ||
+      (typeof intakeContext.c3st_industry === "string" &&
+        intakeContext.c3st_industry.trim()) ||
+      normalizePressureLevel(intakeContext.c3st_pressure_level)
+  );
+}
+
+function buildDeterministicFallbackScenario(params: {
+  scenarioId: string;
+  role: string;
+  industry: string;
+  difficulty: PressureLevel;
+  customFocus: string;
+}): AdaptiveScenario {
+  const { scenarioId, difficulty, customFocus } = params;
+  const role = params.role || "Team Member";
+  const industry = params.industry || "Workplace Operations";
+  const calibration = getPressureCalibration(difficulty);
+  const maxTurns = calibration.defaultMaxTurns;
+  const isSecurity = /security|public safety|guard|patrol|officer|law enforcement/i.test(
+    `${role} ${industry}`
+  );
+  const focusClause = customFocus
+    ? ` Specific situation focus: ${customFocus}.`
+    : "";
+
+  const isBeginner = difficulty === "beginner";
+  const isHighPressure = difficulty === "advanced" || difficulty === "expert";
+
+  if (scenarioId === "negotiation") {
+    const characterName = "Elena Alvarez";
+    const characterRole = isSecurity
+      ? "Site Operations Manager, Security & Public Safety"
+      : `Hiring Manager, ${industry}`;
+    return {
+      title: `Offer & Pay Negotiation — ${role}`,
+      subtitle: `Advocate clearly for fair ${role} terms`,
+      situationBriefing: `You have been offered a ${role} position in ${industry}, but the starting pay and shift terms came in below your target range.${focusClause} ${characterName} (${characterRole}) is ready to talk through the offer with you. Calibrated for ${calibration.label} pressure — state your value clearly and stay composed.`,
+      characterName,
+      characterRole,
+      characterGender: "female",
+      openingLine: isBeginner
+        ? `Hi, thanks for making time to connect about the ${role} offer. I know compensation and schedule matter a lot, so tell me what stood out to you as you looked it over.`
+        : `Thanks for getting on the call about the ${role} offer. We put together what we think is a solid package for this budget — what questions do you have before we finalize?`,
+      systemPrompt: `You are ${characterName}, ${characterRole}. You are discussing a ${role} job offer or pay adjustment in ${industry}.${focusClause}
+
+PRESSURE CALIBRATION (${calibration.label.toUpperCase()}):
+${calibration.opponentStyle}
+
+SCENARIO RULES:
+- Stay strictly grounded in ${industry} and the realities of a ${role} role. Never mention software engineering, tech startups, or unrelated corporate jargon.
+- You have modest flexibility on pay, shift differential, or schedule terms if the user makes a calm, specific case.
+- Keep replies concise (2-4 sentences), natural, and plain text with zero markdown.
+- Stay in character at ALL times and never end the scenario yourself.`,
+      maxTurns,
+      difficulty,
+      isAdaptive: true,
+    };
+  }
+
+  if (scenarioId === "manager-conflict") {
+    const characterName = isSecurity ? "Marcus Vance" : "Jordan Morales";
+    const characterRole = isSecurity
+      ? "Shift Supervisor, Security & Public Safety"
+      : `Team Supervisor, ${industry}`;
+    return {
+      title: isSecurity
+        ? `Post & Shift Conflict Resolution — ${role}`
+        : `Workplace Conflict Resolution — ${role}`,
+      subtitle: `Address friction calmly in ${industry}`,
+      situationBriefing: isSecurity
+        ? `During recent shifts as a ${role} in ${industry}, there has been growing friction over post handoffs and how incidents are communicated in front of staff and visitors.${focusClause} You asked ${characterName} (${characterRole}) for a private check-in to clear the air, set respectful expectations, and agree on a better protocol. Calibrated for ${calibration.label} pressure.`
+        : `As a ${role} in ${industry}, you have been dealing with recurring workplace friction that is making daily coordination harder.${focusClause} You requested a focused 1:1 with ${characterName} (${characterRole}) to address the pattern directly, hear their side, and lock in a practical path forward. Calibrated for ${calibration.label} pressure.`,
+      characterName,
+      characterRole,
+      characterGender: "male",
+      openingLine: isBeginner
+        ? `Hey, I'm glad you asked to talk before things get busy. You mentioned wanting to clear the air about how recent shifts have been going — what's on your mind?`
+        : isHighPressure
+        ? `Look, I only have a few minutes before I need to get back on the floor. You said there's an issue with how I've been handling things — let's hear it.`
+        : `Hey, thanks for pulling me aside. You said you wanted to talk through some friction from the last couple of weeks — what's going on?`,
+      systemPrompt: `You are ${characterName}, ${characterRole} working alongside a ${role} in ${industry}.${focusClause}
+
+PRESSURE CALIBRATION (${calibration.label.toUpperCase()}):
+${calibration.opponentStyle}
+
+SCENARIO RULES:
+- Ground every detail authentically in ${industry} and day-to-day ${role} duties. Never reference software engineering, standups, or tech startups.
+- Start from your realistic point of view under normal shift/workload stress, and adjust constructively when the user communicates calmly with concrete examples.
+- Keep responses concise (2-4 sentences), spoken naturally, with zero markdown.
+- Stay in character at ALL times and never end the scenario yourself.`,
+      maxTurns,
+      difficulty,
+      isAdaptive: true,
+    };
+  }
+
+  if (scenarioId === "college-interview") {
+    const characterName = "Dr. Patricia Walsh";
+    const characterRole = `Selection Panel Interviewer, ${industry}`;
+    return {
+      title: `Advancement & Panel Interview — ${role}`,
+      subtitle: `Bring your real experience to life`,
+      situationBriefing: `You are meeting with ${characterName} (${characterRole}) for an advancement, certification, or program interview connected to your path as a ${role} in ${industry}.${focusClause} They want authentic stories, sound judgment, and clarity on what drives you — not memorized buzzwords. Calibrated for ${calibration.label} pressure.`,
+      characterName,
+      characterRole,
+      characterGender: "female",
+      openingLine: `Welcome — it's great to meet you today. I've reviewed your background as a ${role}, and I'd love to start with the real story: what drew you to ${industry}, and what kind of impact do you want to make next?`,
+      systemPrompt: `You are ${characterName}, ${characterRole}, interviewing a candidate with a background as a ${role} in ${industry}.${focusClause}
+
+PRESSURE CALIBRATION (${calibration.label.toUpperCase()}):
+${calibration.opponentStyle}
+
+SCENARIO RULES:
+- Ask ONE focused, authentic question at a time grounded in ${industry} and the candidate's experience as a ${role}.
+- Probe gently or firmly according to ${calibration.label} pressure when answers feel vague.
+- Keep responses to 2-4 sentences, plain text, zero markdown.
+- Stay in character at ALL times and never end the scenario yourself.`,
+      maxTurns,
+      difficulty,
+      isAdaptive: true,
+    };
+  }
+
+  if (scenarioId === "hostile-pitch") {
+    const characterName = "Derek Holloway";
+    const characterRole = `Regional Operations Director, ${industry}`;
+    return {
+      title: `High-Stakes Stakeholder Pitch — ${role}`,
+      subtitle: `Defend your recommendation under scrutiny`,
+      situationBriefing: `As a ${role} in ${industry}, you are proposing an operational improvement or resource request to ${characterName} (${characterRole}).${focusClause} Budgets are tight and leadership is skeptical of changes that add cost or slow things down. Present your case clearly and handle tough questions without losing composure. Calibrated for ${calibration.label} pressure.`,
+      characterName,
+      characterRole,
+      characterGender: "male",
+      openingLine: isBeginner
+        ? `Thanks for bringing this proposal forward. Before we look at budget or rollout, walk me through the core problem you're seeing on the ground as a ${role} and why this change matters now.`
+        : `Alright, I've read your one-pager. Budgets are frozen across ${industry} right now — give me one concrete reason we should approve this proposal instead of keeping our current process.`,
+      systemPrompt: `You are ${characterName}, ${characterRole} in ${industry}, evaluating a proposal presented by a ${role}.${focusClause}
+
+PRESSURE CALIBRATION (${calibration.label.toUpperCase()}):
+${calibration.opponentStyle}
+
+SCENARIO RULES:
+- Stay strictly grounded in ${industry} operations, staffing, safety, and budget realities. Never mention SaaS, venture capital decks, or software startups.
+- Ask sharp, practical questions about cost, rollout, and measurable impact calibrated to ${calibration.label} pressure.
+- Keep responses to 2-3 sentences, plain text, zero markdown.
+- Stay in character at ALL times and never end the scenario yourself.`,
+      maxTurns,
+      difficulty,
+      isAdaptive: true,
+    };
+  }
+
+  if (scenarioId === "crisis-comm") {
+    const characterName = "Dana Brooks";
+    const characterRole = isSecurity
+      ? "Facility Coordinator, Security & Public Safety"
+      : `Operations Lead, ${industry}`;
+    return {
+      title: isSecurity
+        ? `Live Incident Communication — ${role}`
+        : `Urgent Incident Response — ${role}`,
+      subtitle: `Keep people steady when pressure spikes`,
+      situationBriefing: isSecurity
+        ? `An unexpected access or safety disruption has just occurred on your watch as a ${role} in ${industry}.${focusClause} ${characterName} (${characterRole}) is visibly stressed and asking for immediate clarity on what happened, who is safe, and what steps are being taken right now. Calibrated for ${calibration.label} pressure.`
+        : `A time-sensitive operational disruption has just hit your team in ${industry}, and people are looking to you as a ${role} for calm, clear direction.${focusClause} ${characterName} (${characterRole}) needs verified facts and an immediate action plan without spin or panic. Calibrated for ${calibration.label} pressure.`,
+      characterName,
+      characterRole,
+      characterGender: "female",
+      openingLine: isBeginner
+        ? `Hey, I'm really glad you're here right now. People are starting to get anxious and asking me what's going on — what should I tell them, and what's our first step?`
+        : `We have people asking questions right now and rumors are already spreading. Give me the straight facts — what happened, who is affected, and what are we doing in the next ten minutes?`,
+      systemPrompt: `You are ${characterName}, ${characterRole} in ${industry}, speaking urgently with a ${role} during an active workplace incident.${focusClause}
+
+PRESSURE CALIBRATION (${calibration.label.toUpperCase()}):
+${calibration.opponentStyle}
+
+SCENARIO RULES:
+- Stay strictly grounded in ${industry} and realistic ${role} responsibilities. Never mention code deploys, software bugs, or SaaS outages.
+- Ask ONE urgent, practical question at a time about safety, facts, communication, and next steps.
+- Keep responses to 2-4 sentences, plain text, zero markdown.
+- Stay in character at ALL times and never end the scenario yourself.`,
+      maxTurns,
+      difficulty,
+      isAdaptive: true,
+    };
+  }
+
+  // Default: "custom"
+  const characterName = isSecurity ? "Samira Patel" : "Jordan Morales";
+  const characterRole = isSecurity
+    ? "Facility Visitor / Contractor at Main Entrance"
+    : `Key Stakeholder, ${industry}`;
+  const customTitle = customFocus
+    ? `${role}: ${customFocus.slice(0, 56)}${customFocus.length > 56 ? "…" : ""}`
+    : isSecurity
+    ? `Front-Desk De-escalation — ${role}`
+    : `Live Workplace Simulation — ${role}`;
+
+  return {
+    title: customTitle,
+    subtitle: `Tailored for ${role} · ${industry}`,
+    situationBriefing: customFocus
+      ? `You are stepping into a live simulation as a ${role} in ${industry}. Your situation: ${customFocus}. You are speaking with ${characterName} (${characterRole}). Stay composed, communicate clearly, and handle the conversation at ${calibration.label} pressure.`
+      : isSecurity
+      ? `You are on duty as a ${role} in ${industry} at the main access checkpoint. ${characterName} (${characterRole}) has arrived without the required badge verification and is getting frustrated about being delayed. Your goal is to follow protocol, de-escalate calmly, and resolve the check-in respectfully. Calibrated for ${calibration.label} pressure.`
+      : `You are handling a high-stakes workplace conversation as a ${role} in ${industry} with ${characterName} (${characterRole}). Your goal is to stay grounded, listen actively, communicate boundaries or solutions clearly, and reach a constructive resolution. Calibrated for ${calibration.label} pressure.`,
+    characterName,
+    characterRole,
+    characterGender: isSecurity ? "female" : "male",
+    openingLine: customFocus
+      ? `Hi, I need a minute of your time right now. We need to sort this out — how are we handling this?`
+      : isSecurity
+      ? isBeginner
+        ? `Hi there — look, I left my visitor pass in my car and I'm already running five minutes late for my meeting upstairs. Can you just wave me through this once?`
+        : `I've been coming to this building for six months and nobody has ever held me up like this. I'm late for an appointment — why can't you just let me sign in and head up?`
+      : `Thanks for making time to talk. There's a situation we need to get ahead of today, and I want to hear how you'd like to handle it.`,
+    systemPrompt: `You are ${characterName}, ${characterRole}, interacting directly with a ${role} in ${industry}.${focusClause}
+
+PRESSURE CALIBRATION (${calibration.label.toUpperCase()}):
+${calibration.opponentStyle}
+
+SCENARIO RULES:
+- Stay 100% authentic to ${industry} and the real-world duties of a ${role}. Never mention software engineering, SaaS startups, standups, or unrelated corporate roles.
+- React naturally to the user's tone, clarity, and decision-making.
+- Keep responses concise (2-4 sentences), spoken naturally, with zero markdown.
+- Stay in character at ALL times and never end the scenario yourself.`,
+    maxTurns,
+    difficulty,
+    isAdaptive: true,
+  };
+}
+
+function sanitizeAdaptiveScenario(
+  raw: unknown,
+  fallback: AdaptiveScenario,
+  enforcedDifficulty?: PressureLevel
+): AdaptiveScenario {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return fallback;
+  }
+  const obj = raw as Record<string, unknown>;
+  const cleanStr = (val: unknown, fb: string, maxLen: number): string => {
+    if (typeof val !== "string") return fb;
+    const trimmed = val.trim();
+    if (!trimmed) return fb;
+    return trimmed.slice(0, maxLen);
+  };
+
+  const rawGender =
+    typeof obj.characterGender === "string"
+      ? obj.characterGender.trim().toLowerCase()
+      : "";
+  const characterGender: "female" | "male" =
+    rawGender === "female" || rawGender === "male"
+      ? rawGender
+      : fallback.characterGender;
+
+  const rawTurns =
+    typeof obj.maxTurns === "number" && Number.isFinite(obj.maxTurns)
+      ? Math.round(obj.maxTurns)
+      : fallback.maxTurns;
+  const maxTurns = Math.min(7, Math.max(4, rawTurns));
+
+  const difficulty: PressureLevel =
+    enforcedDifficulty ??
+    normalizePressureLevel(
+      typeof obj.difficulty === "string" ? obj.difficulty : null
+    ) ??
+    fallback.difficulty;
+
+  return {
+    title: cleanStr(obj.title, fallback.title, 120),
+    subtitle: cleanStr(obj.subtitle, fallback.subtitle, 160),
+    situationBriefing: cleanStr(
+      obj.situationBriefing,
+      fallback.situationBriefing,
+      1200
+    ),
+    characterName: cleanStr(obj.characterName, fallback.characterName, 80),
+    characterRole: cleanStr(obj.characterRole, fallback.characterRole, 120),
+    characterGender,
+    openingLine: stripMarkdown(
+      cleanStr(obj.openingLine, fallback.openingLine, 600)
+    ),
+    systemPrompt: cleanStr(obj.systemPrompt, fallback.systemPrompt, 3500),
+    maxTurns,
+    difficulty,
+    isAdaptive: true,
+  };
+}
+
+async function generateAdaptiveScenario(params: {
+  scenarioId: string;
+  intakeContext?: C3STIntakeData;
+  customFocus?: string;
+}): Promise<AdaptiveScenario> {
+  const { scenarioId, intakeContext } = params;
+  const basePersona = SCENARIO_PERSONAS[scenarioId] ?? SCENARIO_PERSONAS.custom;
+  const role =
+    typeof intakeContext?.c3st_role === "string"
+      ? intakeContext.c3st_role.trim().slice(0, 100)
+      : "";
+  const industry =
+    typeof intakeContext?.c3st_industry === "string"
+      ? intakeContext.c3st_industry.trim().slice(0, 100)
+      : "";
+  const cleanFocus =
+    typeof params.customFocus === "string"
+      ? params.customFocus.trim().slice(0, 300)
+      : "";
+  const explicitPressure = normalizePressureLevel(
+    intakeContext?.c3st_pressure_level
+  );
+  const targetDifficulty: PressureLevel =
+    explicitPressure ?? basePersona.difficulty;
+
+  if (!hasAdaptiveInputs(scenarioId, intakeContext, cleanFocus)) {
+    return {
+      title: basePersona.title,
+      subtitle: basePersona.subtitle,
+      situationBriefing: basePersona.situationBriefing,
+      characterName: basePersona.characterName,
+      characterRole: basePersona.characterRole,
+      characterGender: basePersona.characterGender,
+      openingLine: basePersona.openingLine,
+      systemPrompt: basePersona.systemPrompt,
+      maxTurns: basePersona.maxTurns,
+      difficulty: basePersona.difficulty,
+      isAdaptive: false,
+    };
+  }
+
+  const fallback = buildDeterministicFallbackScenario({
+    scenarioId,
+    role,
+    industry,
+    difficulty: targetDifficulty,
+    customFocus: cleanFocus,
+  });
+
+  if (!isGeminiConfigured()) {
+    return fallback;
+  }
+
+  const calibration = getPressureCalibration(targetDifficulty);
+  const isTechUser = isTechRoleOrIndustry(role, industry);
+  const archetypeObjective =
+    ARCHETYPE_OBJECTIVES[scenarioId] ?? ARCHETYPE_OBJECTIVES.custom;
+
+  const generatorSystem = `You are a scenario designer for Presenz Learning, a professional communication simulation platform.
+Your job is to create ONE realistic, role-authentic conversational simulation scenario calibrated strictly to the user's Role, Industry, Pressure Level, and Archetype.
+
+HARD ANTI-BLEED GUARDRAIL:
+- Every detail — setting, stakes, counterpart title, terminology, briefing, and opening line — MUST belong authentically to the user's actual Role and Industry.
+- Unless the user's Role or Industry is explicitly Software/Technology, you MUST NEVER use corporate software-engineering or startup defaults such as "Engineering Manager", "Software Engineer", "team standups", "SaaS seed pitch", "venture capital deck", "Apex Technologies", "Apex Ventures", "production deploy bug", or "QA review".
+- Example: If Role = "Security Officer", Industry = "Security & Public Safety", Pressure = "beginner", and Archetype = Conflict Resolution, create an authentic entry-level security workplace scenario (such as a Shift Supervisor check-in or an uncooperative visitor/contractor refusing lobby badge check-in) with a patient, forgiving Beginner opponent.
+
+PRESSURE CALIBRATION (${calibration.label.toUpperCase()}):
+- ${calibration.opponentStyle}
+- Set "difficulty" to "${calibration.level}".
+- Set "maxTurns" to ${calibration.defaultMaxTurns}.
+
+OUTPUT REQUIREMENTS:
+- Return valid JSON matching the exact schema.
+- "title": concise, role-tailored title (max 8 words).
+- "subtitle": punchy 4-8 word subtitle.
+- "situationBriefing": 3-4 realistic sentences grounded strictly in the user's Role, Industry, and Pressure Level.
+- "characterName": realistic everyday full name (never "Investor Panel" unless truly a multi-person panel).
+- "characterRole": realistic counterpart title in the user's industry.
+- "characterGender": "female" or "male" matching characterName.
+- "openingLine": 1-3 natural spoken in-character sentences with ZERO markdown formatting (no asterisks, bolding, or bullets).
+- "systemPrompt": complete character persona instructions calibrated strictly to the user's Role, Industry, and ${calibration.label} pressure level, ending with rules to stay in character, keep replies to 2-4 sentences, use zero markdown, and never end the scenario prematurely.`;
+
+  const generatorUser = `Design a tailored Presenz Learning scenario with these exact parameters:
+- Archetype: ${scenarioId} (${archetypeObjective})
+- User Role: ${role || "General Professional"}
+- User Industry: ${industry || "General Workplace"}
+- Pressure Level: ${calibration.label} (${calibration.shortDesc})
+${cleanFocus ? `- User's Custom Situation Focus: "${cleanFocus}"` : "- User's Custom Situation Focus: None (create the highest-impact realistic situation for this role and archetype)"}`;
+
+  try {
+    const rawText = await generateGeminiText({
+      system: generatorSystem,
+      messages: [{ role: "user", content: generatorUser }],
+      maxTokens: 1200,
+      temperature: 0.7,
+      jsonMode: true,
+      responseSchema: ADAPTIVE_SCENARIO_SCHEMA,
+      timeoutMs: 18000,
+    });
+
+    const parsed = parseGeminiJson<Record<string, unknown>>(rawText);
+    const sanitized = sanitizeAdaptiveScenario(parsed, fallback, targetDifficulty);
+
+    if (!isTechUser && containsDisallowedTechBleed(sanitized)) {
+      console.warn(
+        "[c3st/session] Generated scenario contained tech bleed for non-tech user; using deterministic fallback."
+      );
+      return fallback;
+    }
+
+    return sanitized;
+  } catch (err) {
+    console.warn("[c3st/session] Adaptive scenario generation fell back:", err);
+    return fallback;
+  }
+}
 
 // =====================================================================
 // SCORING PROMPT — evaluates each user turn
@@ -297,12 +855,14 @@ interface TurnScorePayload {
 }
 
 interface SessionRequest {
-  action: "start" | "respond" | "autosave" | "check" | "abandon";
+  action: "preview" | "start" | "respond" | "autosave" | "check" | "abandon";
   scenarioId?: string;
   userMessage?: string;
   conversationHistory?: ConversationTurn[];
   sessionId?: string;
   intakeContext?: C3STIntakeData;
+  customFocus?: string;
+  generatedScenario?: Partial<AdaptiveScenario>;
   turnCount?: number;
   topicOrScenario?: string | null;
   turnScores?: TurnScorePayload[];
@@ -380,29 +940,120 @@ export async function POST(req: NextRequest) {
       conversationHistory,
       sessionId,
       intakeContext,
+      customFocus,
+      generatedScenario,
       topicOrScenario,
       turnScores,
     } = body;
 
-    // Build intake context prefix for AI injection
-    const intakePrefix = intakeContext ? buildC3STContext(intakeContext) : "";
+    // ------------------------------------------------------------------
+    // ACTION: PREVIEW — generate role-tailored briefing before session start
+    // ------------------------------------------------------------------
+    if (action === "preview") {
+      if (!scenarioId) {
+        return NextResponse.json(
+          { error: "scenarioId is required for preview action" },
+          { status: 400 }
+        );
+      }
+      if (!SCENARIO_PERSONAS[scenarioId]) {
+        return NextResponse.json({ error: "Unknown scenario" }, { status: 400 });
+      }
+
+      const adaptiveScenario = await generateAdaptiveScenario({
+        scenarioId,
+        intakeContext,
+        customFocus,
+      });
+
+      return NextResponse.json({ scenario: adaptiveScenario });
+    }
 
     // ------------------------------------------------------------------
     // ACTION: START — begin a new simulation session
     // ------------------------------------------------------------------
     if (action === "start") {
       if (!scenarioId) {
-        return NextResponse.json({ error: "scenarioId is required for start action" }, { status: 400 });
+        return NextResponse.json(
+          { error: "scenarioId is required for start action" },
+          { status: 400 }
+        );
       }
-      const persona = SCENARIO_PERSONAS[scenarioId];
-      if (!persona) {
+      const basePersona = SCENARIO_PERSONAS[scenarioId];
+      if (!basePersona) {
         return NextResponse.json({ error: "Unknown scenario" }, { status: 400 });
       }
+
+      const role =
+        typeof intakeContext?.c3st_role === "string"
+          ? intakeContext.c3st_role.trim()
+          : "";
+      const industry =
+        typeof intakeContext?.c3st_industry === "string"
+          ? intakeContext.c3st_industry.trim()
+          : "";
+      const cleanFocus =
+        typeof customFocus === "string" ? customFocus.trim().slice(0, 300) : "";
+      const targetDifficulty =
+        normalizePressureLevel(intakeContext?.c3st_pressure_level) ??
+        basePersona.difficulty;
+
+      let resolvedScenario: AdaptiveScenario;
+      if (
+        generatedScenario &&
+        typeof generatedScenario === "object" &&
+        typeof generatedScenario.systemPrompt === "string" &&
+        generatedScenario.systemPrompt.trim().length > 0 &&
+        typeof generatedScenario.openingLine === "string" &&
+        generatedScenario.openingLine.trim().length > 0
+      ) {
+        const fallbackForValidation = hasAdaptiveInputs(
+          scenarioId,
+          intakeContext,
+          cleanFocus
+        )
+          ? buildDeterministicFallbackScenario({
+              scenarioId,
+              role,
+              industry,
+              difficulty: targetDifficulty,
+              customFocus: cleanFocus,
+            })
+          : {
+              title: basePersona.title,
+              subtitle: basePersona.subtitle,
+              situationBriefing: basePersona.situationBriefing,
+              characterName: basePersona.characterName,
+              characterRole: basePersona.characterRole,
+              characterGender: basePersona.characterGender,
+              openingLine: basePersona.openingLine,
+              systemPrompt: basePersona.systemPrompt,
+              maxTurns: basePersona.maxTurns,
+              difficulty: basePersona.difficulty,
+              isAdaptive: false,
+            };
+
+        resolvedScenario = sanitizeAdaptiveScenario(
+          generatedScenario,
+          fallbackForValidation,
+          normalizePressureLevel(intakeContext?.c3st_pressure_level) ?? undefined
+        );
+        if (generatedScenario.isAdaptive === false) {
+          resolvedScenario.isAdaptive = false;
+        }
+      } else {
+        resolvedScenario = await generateAdaptiveScenario({
+          scenarioId,
+          intakeContext,
+          customFocus: cleanFocus,
+        });
+      }
+
       // Create session record in DB (status must match session_status enum; slug goes in topic_or_scenario)
       let newSessionId = sessionId;
       try {
         const initialHistory: ConversationTurn[] = [
-          { role: "assistant", content: persona.openingLine },
+          { role: "assistant", content: resolvedScenario.openingLine },
         ];
         const result = await pool.query(
           `INSERT INTO presenz_sessions (
@@ -415,11 +1066,20 @@ export async function POST(req: NextRequest) {
             scenarioId,
             JSON.stringify(initialHistory),
             JSON.stringify({
-              characterName: persona.characterName,
-              characterRole: persona.characterRole,
-              maxTurns: persona.maxTurns,
-              openingLine: persona.openingLine,
               scenarioId,
+              title: resolvedScenario.title,
+              subtitle: resolvedScenario.subtitle,
+              situationBriefing: resolvedScenario.situationBriefing,
+              characterName: resolvedScenario.characterName,
+              characterRole: resolvedScenario.characterRole,
+              characterGender: resolvedScenario.characterGender,
+              openingLine: resolvedScenario.openingLine,
+              systemPrompt: resolvedScenario.systemPrompt,
+              maxTurns: resolvedScenario.maxTurns,
+              difficulty: resolvedScenario.difficulty,
+              isAdaptive: resolvedScenario.isAdaptive,
+              customFocus: cleanFocus || null,
+              intakeContext: intakeContext ?? null,
               startedAt: new Date().toISOString(),
             }),
           ]
@@ -433,10 +1093,16 @@ export async function POST(req: NextRequest) {
 
       return NextResponse.json({
         sessionId: newSessionId,
-        characterName: persona.characterName,
-        characterRole: persona.characterRole,
-        openingLine: persona.openingLine,
-        maxTurns: persona.maxTurns,
+        title: resolvedScenario.title,
+        subtitle: resolvedScenario.subtitle,
+        situationBriefing: resolvedScenario.situationBriefing,
+        characterName: resolvedScenario.characterName,
+        characterRole: resolvedScenario.characterRole,
+        characterGender: resolvedScenario.characterGender,
+        openingLine: resolvedScenario.openingLine,
+        maxTurns: resolvedScenario.maxTurns,
+        difficulty: resolvedScenario.difficulty,
+        isAdaptive: resolvedScenario.isAdaptive,
       });
     }
 
@@ -466,14 +1132,8 @@ export async function POST(req: NextRequest) {
 
       try {
         const resolvedScenarioId = topicOrScenario || scenarioId || null;
-        const autosavePersona = resolvedScenarioId
-          ? SCENARIO_PERSONAS[resolvedScenarioId]
-          : undefined;
         const metadataPatch: Record<string, unknown> = {};
-        if (autosavePersona && resolvedScenarioId) {
-          metadataPatch.characterName = autosavePersona.characterName;
-          metadataPatch.characterRole = autosavePersona.characterRole;
-          metadataPatch.maxTurns = autosavePersona.maxTurns;
+        if (resolvedScenarioId) {
           metadataPatch.scenarioId = resolvedScenarioId;
         }
         if (Array.isArray(turnScores)) {
@@ -626,8 +1286,55 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "AI service not configured" }, { status: 503 });
       }
 
+      // Restore persisted adaptive persona from session metadata so EVERY turn & resume stays locked
+      const storedIntake =
+        existingMetadata.intakeContext &&
+        typeof existingMetadata.intakeContext === "object" &&
+        !Array.isArray(existingMetadata.intakeContext)
+          ? (existingMetadata.intakeContext as C3STIntakeData)
+          : undefined;
+      const effectiveIntake = storedIntake ?? intakeContext;
+      const effectiveIntakePrefix = effectiveIntake
+        ? buildC3STContext(effectiveIntake)
+        : "";
+
+      const activeTitle =
+        typeof existingMetadata.title === "string" && existingMetadata.title.trim()
+          ? existingMetadata.title.trim()
+          : persona.title;
+      const activeCharacterName =
+        typeof existingMetadata.characterName === "string" &&
+        existingMetadata.characterName.trim()
+          ? existingMetadata.characterName.trim()
+          : persona.characterName;
+      const activeCharacterRole =
+        typeof existingMetadata.characterRole === "string" &&
+        existingMetadata.characterRole.trim()
+          ? existingMetadata.characterRole.trim()
+          : persona.characterRole;
+      const activeSystemPrompt =
+        typeof existingMetadata.systemPrompt === "string" &&
+        existingMetadata.systemPrompt.trim()
+          ? existingMetadata.systemPrompt.trim()
+          : persona.systemPrompt;
+      const activeMaxTurns =
+        typeof existingMetadata.maxTurns === "number" &&
+        Number.isFinite(existingMetadata.maxTurns) &&
+        existingMetadata.maxTurns > 0
+          ? Math.min(7, Math.max(4, Math.round(existingMetadata.maxTurns)))
+          : persona.maxTurns;
+      const activeDifficulty: PressureLevel =
+        normalizePressureLevel(
+          typeof existingMetadata.difficulty === "string"
+            ? existingMetadata.difficulty
+            : null
+        ) ??
+        normalizePressureLevel(effectiveIntake?.c3st_pressure_level) ??
+        persona.difficulty;
+      const pressureCalibration = getPressureCalibration(activeDifficulty);
+
       const turnNumber = Math.floor(conversationHistory.length / 2) + 1;
-      const isLastTurn = turnNumber >= persona.maxTurns;
+      const isLastTurn = turnNumber >= activeMaxTurns;
 
       // Build messages array for Gemini character response
       const messages: GeminiMessage[] = conversationHistory.map((turn) => ({
@@ -636,12 +1343,15 @@ export async function POST(req: NextRequest) {
       }));
       messages.push({ role: "user", content: trimmedMessage });
 
-      // Build system prompt with optional intake context prefix + plain dialogue formatting rule
+      // Build system prompt with locked adaptive persona + pressure calibration + plain dialogue rule
       const noMarkdownRule =
         "\n\nDo not use markdown formatting such as asterisks or bolding in your dialogue.";
+      const calibrationLock = `\n\nACTIVE PRESSURE CALIBRATION (${pressureCalibration.label.toUpperCase()}): ${pressureCalibration.opponentStyle}`;
       const baseSystemPrompt = `${
-        intakePrefix ? `${intakePrefix}${persona.systemPrompt}` : persona.systemPrompt
-      }${noMarkdownRule}`;
+        effectiveIntakePrefix
+          ? `${effectiveIntakePrefix}${activeSystemPrompt}`
+          : activeSystemPrompt
+      }${calibrationLock}${noMarkdownRule}`;
 
       // If this is the final turn, add a director note to wrap up
       const systemPrompt = isLastTurn
@@ -664,13 +1374,21 @@ export async function POST(req: NextRequest) {
         throw err;
       }
 
-      // Score the user's turn
+      // Score the user's turn — calibrated to user's Role, Industry & Pressure Level
       const scoreContext = conversationHistory
         .slice(-6)
         .map((t) => `${t.role === "user" ? "USER" : "CHARACTER"}: ${t.content}`)
         .join("\n");
 
-      const scoringContext = `SCENARIO: ${scenarioId} — ${persona.characterName} (${persona.characterRole})
+      const scoringSystemPrompt = `${
+        effectiveIntakePrefix ? `${effectiveIntakePrefix}` : ""
+      }CALIBRATED GRADING STANDARD (${pressureCalibration.label.toUpperCase()}):
+${pressureCalibration.scoringGuidance}
+
+${SCORING_PROMPT}`;
+
+      const scoringContext = `SCENARIO: ${activeTitle} (${scenarioId}) — Opponent: ${activeCharacterName} (${activeCharacterRole})
+PRESSURE LEVEL: ${pressureCalibration.label}
 
 RECENT CONVERSATION:
 ${scoreContext}
@@ -683,7 +1401,7 @@ USER'S LATEST RESPONSE (the one to evaluate):
         let scoringText = "{}";
         try {
           scoringText = await generateGeminiText({
-            system: SCORING_PROMPT,
+            system: scoringSystemPrompt,
             messages: [{ role: "user", content: scoringContext }],
             maxTokens: 400,
             jsonMode: true,
@@ -728,14 +1446,21 @@ USER'S LATEST RESPONSE (the one to evaluate):
           .map((t) => `${t.role === "user" ? "USER" : "CHARACTER"}: ${t.content}`)
           .join("\n\n");
 
+        const debriefSystemPrompt = `${
+          effectiveIntakePrefix ? `${effectiveIntakePrefix}` : ""
+        }CALIBRATED DEBRIEF STANDARD (${pressureCalibration.label.toUpperCase()}):
+${pressureCalibration.debriefGuidance}
+
+${DEBRIEF_PROMPT}`;
+
         try {
           let debriefText = "{}";
           try {
             debriefText = await generateGeminiText({
-              system: DEBRIEF_PROMPT,
+              system: debriefSystemPrompt,
               messages: [{
                 role: "user",
-                content: `SCENARIO: ${scenarioId} — ${persona.characterName}\n\nFULL CONVERSATION:\n${debriefContext}`,
+                content: `SCENARIO: ${activeTitle} (${scenarioId}) — Opponent: ${activeCharacterName} (${activeCharacterRole})\nPRESSURE LEVEL: ${pressureCalibration.label}\n\nFULL CONVERSATION:\n${debriefContext}`,
               }],
               maxTokens: 600,
               jsonMode: true,
@@ -782,9 +1507,11 @@ USER'S LATEST RESPONSE (the one to evaluate):
             ? existingMetadata.turnScores
             : [];
           const completionMetadata = {
-            characterName: persona.characterName,
-            characterRole: persona.characterRole,
-            maxTurns: persona.maxTurns,
+            title: activeTitle,
+            characterName: activeCharacterName,
+            characterRole: activeCharacterRole,
+            maxTurns: activeMaxTurns,
+            difficulty: activeDifficulty,
             scenarioId,
             debrief,
             turnScores: [...priorScores, turnScore],
@@ -924,12 +1651,13 @@ USER'S LATEST RESPONSE (the one to evaluate):
               module: "learning",
               service: "learning_simulation",
               action: "completed",
-              title: persona.title,
+              title: activeTitle,
               score: finalScore,
               durationSeconds: computedDuration,
               metadata: {
                 sessionId,
                 scenarioId,
+                difficulty: activeDifficulty,
                 ...(debrief?.grade ? { grade: debrief.grade } : {}),
               },
             });
@@ -942,7 +1670,7 @@ USER'S LATEST RESPONSE (the one to evaluate):
         turnScore,
         isComplete: isLastTurn,
         turnNumber,
-        maxTurns: persona.maxTurns,
+        maxTurns: activeMaxTurns,
         finalScore: finalScore ?? null,
         debrief: debrief ?? null,
       });

@@ -1,8 +1,15 @@
 "use client";
 
-import { useState, useRef, useEffect, type ReactNode } from "react";
+import {
+  useState,
+  useRef,
+  useEffect,
+  useCallback,
+  Suspense,
+  type ReactNode,
+} from "react";
 import { useSession } from "@/lib/auth-client";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -18,7 +25,13 @@ import {
   VolumeX,
   AlertCircle,
   LogOut,
+  Sparkles,
+  User,
 } from "lucide-react";
+import {
+  normalizePressureLevel,
+  type PressureLevel,
+} from "@/lib/intake-context";
 import { useMicInput } from "@/components/sessions/useMicInput";
 import { useVisualPresence } from "@/hooks/useVisualPresence";
 import CameraOptInControl, {
@@ -41,78 +54,136 @@ import {
 // =====================================================================
 interface ScenarioConfig {
   title: string;
+  subtitle: string;
   briefing: string;
   color: string;
   buttonBg: string;
   buttonText: string;
   characterName: string;
   characterRole: string;
+  characterGender: "female" | "male";
   openingLine: string;
   maxTurns: number;
+  difficulty: PressureLevel;
 }
 
+interface AdaptiveScenarioPreview {
+  title: string;
+  subtitle: string;
+  situationBriefing: string;
+  characterName: string;
+  characterRole: string;
+  characterGender: "female" | "male";
+  openingLine: string;
+  systemPrompt: string;
+  maxTurns: number;
+  difficulty: PressureLevel;
+  isAdaptive?: boolean;
+}
+
+const DIFFICULTY_META: Record<
+  PressureLevel,
+  { label: string; color: string }
+> = {
+  beginner: { label: "Beginner", color: "#22C55E" },
+  intermediate: { label: "Intermediate", color: "#1A6EFF" },
+  advanced: { label: "Advanced", color: "#F59E0B" },
+  expert: { label: "Expert", color: "#EF4444" },
+};
+
 const scenarioData: Record<string, ScenarioConfig> = {
+  custom: {
+    title: "Custom Role Scenario",
+    subtitle: "Built directly for your role and pressure level",
+    color: "#22C55E",
+    buttonBg: "#22C55E",
+    buttonText: "#0A0A0A",
+    characterName: "Jordan Morales",
+    characterRole: "Workplace Counterpart",
+    characterGender: "male",
+    openingLine:
+      "Thanks for stepping aside for a minute. We have an issue that came up today and I want to hear how you plan to handle it.",
+    maxTurns: 5,
+    difficulty: "beginner",
+    briefing:
+      "Preparing a live simulation tailored directly to your role, industry, and calibrated pressure level.",
+  },
   negotiation: {
-    title: "Offer Negotiation",
+    title: "Offer & Pay Negotiation",
+    subtitle: "Advocate for fair terms with confidence",
     color: "#1A6EFF",
     buttonBg: "#1A6EFF",
     buttonText: "#FFFFFF",
     characterName: "Sarah Chen",
     characterRole: "Senior Recruiter, Apex Technologies",
+    characterGender: "female",
     openingLine:
       "Hi, thanks for picking up. I wanted to follow up on the offer we sent over — have you had a chance to review it?",
     maxTurns: 6,
+    difficulty: "intermediate",
     briefing:
       "You received an offer for the Software Engineer role at Apex Technologies. The base salary is $95,000 — $15,000 below your target of $110,000. The recruiter, Sarah Chen, is available now for a call. You have data supporting your range. This is your shot.",
   },
   "manager-conflict": {
-    title: "Difficult Manager Conversation",
+    title: "Conflict Resolution",
+    subtitle: "Address workplace friction without burning trust",
     color: "#F59E0B",
     buttonBg: "#F59E0B",
-    buttonText: "#0A0E17",
+    buttonText: "#0A0A0A",
     characterName: "David Ortiz",
     characterRole: "Engineering Manager",
+    characterGender: "male",
     openingLine: "Hey, you wanted to meet. What's on your mind?",
     maxTurns: 6,
+    difficulty: "advanced",
     briefing:
       "Your manager, David Ortiz, has been publicly dismissing your contributions in team standups for 3 weeks. It's affecting your reputation and morale. You've requested a 1:1. The goal: address the pattern directly, understand what's behind it, and establish a path forward — without burning the relationship.",
   },
   "college-interview": {
-    title: "College Admissions Interview",
+    title: "Admissions & Panel Interview",
+    subtitle: "Bring your real story to life under scrutiny",
     color: "#22C55E",
     buttonBg: "#15803D",
     buttonText: "#FFFFFF",
     characterName: "Dr. Patricia Walsh",
     characterRole: "Alumni Interviewer, Class of 2003",
+    characterGender: "female",
     openingLine:
       "Welcome — it's great to meet you. I graduated in 2003, so I've been doing these interviews for about fifteen years now. Tell me a bit about yourself — not the resume version, but who you actually are.",
     maxTurns: 6,
+    difficulty: "beginner",
     briefing:
       "You're in a 30-minute alumni interview for admission to your first-choice university. Your interviewer, Dr. Patricia Walsh (Class of 2003), will ask about your academic interests, extracurriculars, and why this school. Your application was strong — this interview seals it.",
   },
   "hostile-pitch": {
-    title: "Hostile Investor Q&A",
+    title: "High-Stakes Stakeholder Pitch",
+    subtitle: "Defend your proposal under tough questioning",
     color: "#EF4444",
     buttonBg: "#DC2626",
     buttonText: "#FFFFFF",
     characterName: "Investor Panel",
     characterRole: "Apex Ventures — Marcus Webb, Priya Sharma, and Jin Lee",
+    characterGender: "male",
     openingLine:
       "Alright. We've seen your deck. Before we get into numbers — help me understand why this market needs another SaaS tool right now. What's the actual pain you're solving that nobody else has?",
     maxTurns: 7,
+    difficulty: "expert",
     briefing:
       "You just finished your 5-minute pitch for your SaaS startup to a panel at Apex Ventures. You're asking for $2M seed. The three investors in the room are known for hard, fast questioning. They didn't look impressed during your pitch. Now it's Q&A time.",
   },
   "crisis-comm": {
-    title: "Team Crisis Communication",
+    title: "Crisis & Incident Communication",
+    subtitle: "Lead calmly when pressure spikes",
     color: "#38BDF8",
     buttonBg: "#0369A1",
     buttonText: "#FFFFFF",
     characterName: "Alex Rivera",
     characterRole: "Senior Engineer — Your Team",
+    characterGender: "male",
     openingLine:
       "Hey, I'm glad you called this. The team is... not great right now. I'm getting messages from people who don't know what to say to the client. What are we doing?",
     maxTurns: 6,
+    difficulty: "advanced",
     briefing:
       "Your team's last deploy introduced a critical bug that took down your company's largest client for 90 minutes. Revenue impact: $80K. It's 4:45 PM on a Friday. The team is shaken, leadership is asking for answers, and the client is demanding a post-mortem. You need to address your team first.",
   },
@@ -222,60 +293,106 @@ function GuestGate({ featureName }: { featureName: string }) {
   );
 }
 
-export default function C3STSessionPage() {
+function LearningSessionContent() {
   const { data: _baSession, isPending: _baPending } = useSession();
   const userId = _baSession?.user?.id;
   const isLoaded = !_baPending;
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const scenarioId = params.scenarioId as string;
+  const focusParam = (searchParams.get("focus") ?? "").trim();
   const scenario = scenarioData[scenarioId];
 
   const [intakeContext, setIntakeContext] = useState<Record<string, unknown> | null>(null);
+  const [intakeHydrated, setIntakeHydrated] = useState(false);
 
   useEffect(() => {
+    if (!isLoaded) return;
     let cancelled = false;
+
     const hydrateIntake = async () => {
+      let localParsed: Record<string, unknown> | null = null;
       try {
         const raw = localStorage.getItem("presenz_intake_c3st");
         if (raw) {
-          const parsed = JSON.parse(raw) as Record<string, unknown>;
-          if (!cancelled) setIntakeContext(parsed);
-          return;
+          localParsed = JSON.parse(raw) as Record<string, unknown>;
         }
       } catch {
-        // Fall back to API
+        // Ignore storage read errors
       }
 
-      if (!userId) return;
-      try {
-        const res = await fetch("/api/user/module-preferences?module=c3st");
-        if (!res.ok || cancelled) return;
-        const data = await res.json();
-        if (!cancelled && data?.preferences && typeof data.preferences === "object") {
-          setIntakeContext(data.preferences as Record<string, unknown>);
-          try {
-            localStorage.setItem("presenz_intake_c3st", JSON.stringify(data.preferences));
-          } catch {
-            // Ignore storage quota errors
+      if (userId) {
+        try {
+          const res = await fetch("/api/user/module-preferences?module=c3st");
+          if (res.ok && !cancelled) {
+            const data = await res.json();
+            if (data?.preferences && typeof data.preferences === "object") {
+              const dbPrefs = data.preferences as Record<string, unknown>;
+              setIntakeContext(dbPrefs);
+              try {
+                localStorage.setItem("presenz_intake_c3st", JSON.stringify(dbPrefs));
+              } catch {
+                // Ignore storage quota errors
+              }
+              setIntakeHydrated(true);
+              return;
+            }
           }
+        } catch {
+          // Fall back to localStorage below
         }
-      } catch {
-        // Non-fatal
+      }
+
+      if (!cancelled) {
+        setIntakeContext(localParsed);
+        setIntakeHydrated(true);
       }
     };
+
     hydrateIntake();
     return () => {
       cancelled = true;
     };
-  }, [userId]);
+  }, [isLoaded, userId]);
+
+  const savedRole =
+    typeof intakeContext?.c3st_role === "string"
+      ? intakeContext.c3st_role.trim()
+      : "";
+  const savedIndustry =
+    typeof intakeContext?.c3st_industry === "string"
+      ? intakeContext.c3st_industry.trim()
+      : "";
+  const savedPressure = normalizePressureLevel(
+    typeof intakeContext?.c3st_pressure_level === "string"
+      ? intakeContext.c3st_pressure_level
+      : null
+  );
+  const shouldTailor =
+    scenarioId === "custom" ||
+    Boolean(focusParam) ||
+    Boolean(savedRole || savedIndustry || savedPressure);
 
   const [phase, setPhase] = useState<Phase>("briefing");
   const [loading, setLoading] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewScenario, setPreviewScenario] =
+    useState<AdaptiveScenarioPreview | null>(null);
+  const [previewRequested, setPreviewRequested] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [activeTitle, setActiveTitle] = useState(scenario?.title ?? "");
+  const [activeSubtitle, setActiveSubtitle] = useState(scenario?.subtitle ?? "");
+  const [activeBriefing, setActiveBriefing] = useState(scenario?.briefing ?? "");
+  const [activeDifficulty, setActiveDifficulty] = useState<PressureLevel>(
+    scenario?.difficulty ?? "intermediate"
+  );
   const [characterName, setCharacterName] = useState("");
   const [characterRole, setCharacterRole] = useState("");
-  const [maxTurns, setMaxTurns] = useState(6);
+  const [characterGender, setCharacterGender] = useState<"female" | "male">(
+    scenario?.characterGender ?? "male"
+  );
+  const [maxTurns, setMaxTurns] = useState(scenario?.maxTurns ?? 6);
   const [turnNumber, setTurnNumber] = useState(0);
 
   const [conversation, setConversation] = useState<ConversationTurn[]>([]);
@@ -322,13 +439,32 @@ export default function C3STSessionPage() {
   const [resonanceAvailable, setResonanceAvailable] = useState<boolean | null>(null);
   const [aiSpeaking, setAiSpeaking] = useState(false);
 
-  // ── Resonance™ — BGE official C3ST character voice casting (no duplicates) ─
+  // ── Resonance™ — BGE official Learning character voice casting ───────────
   const SCENARIO_VOICE_MAP: Record<string, ResonanceVoiceId> = {
     'negotiation':       BGE_VOICE_ASSIGNMENTS.learning.negotiation,         // ravi
     'manager-conflict':  BGE_VOICE_ASSIGNMENTS.learning['manager-conflict'], // jerry
     'college-interview': BGE_VOICE_ASSIGNMENTS.learning['college-interview'],// grove
     'hostile-pitch':     BGE_VOICE_ASSIGNMENTS.learning['hostile-pitch'],    // declan
     'crisis-comm':       BGE_VOICE_ASSIGNMENTS.learning['crisis-comm'],      // echo
+    'custom':            'grove',
+  };
+
+  const resolveVoiceId = (
+    slug: string,
+    gender?: "female" | "male" | null,
+    difficulty?: PressureLevel
+  ): ResonanceVoiceId => {
+    if (gender === "female") {
+      return difficulty === "beginner" || slug === "college-interview"
+        ? "vera"
+        : "charlotte";
+    }
+    if (slug === "custom") {
+      return difficulty === "advanced" || difficulty === "expert"
+        ? "declan"
+        : "grove";
+    }
+    return SCENARIO_VOICE_MAP[slug] ?? "grove";
   };
 
   // ── Audio queue ref — track current Audio object to cancel before new play ──
@@ -344,7 +480,12 @@ export default function C3STSessionPage() {
   const checkResonance = async (): Promise<boolean> => {
     try {
       const res = await fetch('/api/resonance/characters');
-      const isAvailable = res.ok;
+      if (!res.ok) {
+        setResonanceAvailable(false);
+        return false;
+      }
+      const data = await res.json();
+      const isAvailable = data?.ttsConfigured === true;
       setResonanceAvailable(isAvailable);
       return isAvailable;
     } catch {
@@ -388,6 +529,74 @@ export default function C3STSessionPage() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [conversation, loading]);
+
+  const loadAdaptivePreview = useCallback(async () => {
+    if (!scenario || !userId) return;
+    setPreviewLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/c3st/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "preview",
+          scenarioId,
+          intakeContext: intakeContext ?? undefined,
+          customFocus: focusParam || undefined,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to tailor scenario");
+      const data = await res.json();
+      if (data?.scenario) {
+        const preview = data.scenario as AdaptiveScenarioPreview;
+        setPreviewScenario(preview);
+        setActiveTitle(preview.title || scenario.title);
+        setActiveSubtitle(preview.subtitle || scenario.subtitle);
+        setActiveBriefing(preview.situationBriefing || scenario.briefing);
+        setCharacterName(preview.characterName || scenario.characterName);
+        setCharacterRole(preview.characterRole || scenario.characterRole);
+        setCharacterGender(
+          preview.characterGender === "female" ? "female" : "male"
+        );
+        setMaxTurns(preview.maxTurns || scenario.maxTurns);
+        setActiveDifficulty(
+          normalizePressureLevel(preview.difficulty) ?? scenario.difficulty
+        );
+      }
+    } catch {
+      setError(
+        "Could not tailor a fresh scenario right now. You can retry or enter directly."
+      );
+    } finally {
+      setPreviewLoading(false);
+    }
+  }, [scenario, userId, scenarioId, intakeContext, focusParam]);
+
+  // Fetch tailored preview automatically in briefing phase when user has intake context or custom scenario
+  useEffect(() => {
+    if (
+      phase !== "briefing" ||
+      !isLoaded ||
+      !userId ||
+      !intakeHydrated ||
+      !scenario ||
+      !shouldTailor ||
+      previewRequested
+    ) {
+      return;
+    }
+    setPreviewRequested(true);
+    void loadAdaptivePreview();
+  }, [
+    phase,
+    isLoaded,
+    userId,
+    intakeHydrated,
+    scenario,
+    shouldTailor,
+    previewRequested,
+    loadAdaptivePreview,
+  ]);
 
   // Check if there's an active session to offer an inline resume banner on briefing
   useEffect(() => {
@@ -438,6 +647,18 @@ export default function C3STSessionPage() {
         sessionData.metadata && typeof sessionData.metadata === "object"
           ? (sessionData.metadata as Record<string, unknown>)
           : {};
+      const restoredTitle =
+        typeof meta.title === "string" && meta.title.trim()
+          ? meta.title.trim()
+          : scenario.title;
+      const restoredSubtitle =
+        typeof meta.subtitle === "string" && meta.subtitle.trim()
+          ? meta.subtitle.trim()
+          : scenario.subtitle;
+      const restoredBriefing =
+        typeof meta.situationBriefing === "string" && meta.situationBriefing.trim()
+          ? meta.situationBriefing.trim()
+          : scenario.briefing;
       const restoredName =
         typeof meta.characterName === "string" && meta.characterName
           ? meta.characterName
@@ -446,6 +667,16 @@ export default function C3STSessionPage() {
         typeof meta.characterRole === "string" && meta.characterRole
           ? meta.characterRole
           : scenario.characterRole;
+      const restoredGender: "female" | "male" =
+        meta.characterGender === "female"
+          ? "female"
+          : meta.characterGender === "male"
+          ? "male"
+          : scenario.characterGender;
+      const restoredDifficulty: PressureLevel =
+        normalizePressureLevel(
+          typeof meta.difficulty === "string" ? meta.difficulty : null
+        ) ?? scenario.difficulty;
       const restoredMaxTurns =
         typeof meta.maxTurns === "number" && meta.maxTurns > 0
           ? meta.maxTurns
@@ -463,9 +694,14 @@ export default function C3STSessionPage() {
           : [{ role: "assistant", content: fallbackOpeningLine }];
 
       setSessionId(pendingResume.id);
+      setActiveTitle(restoredTitle);
+      setActiveSubtitle(restoredSubtitle);
+      setActiveBriefing(restoredBriefing);
+      setActiveDifficulty(restoredDifficulty);
       setConversation(restoredHistory);
       setCharacterName(restoredName);
       setCharacterRole(restoredRole);
+      setCharacterGender(restoredGender);
       setMaxTurns(restoredMaxTurns);
       setTurnScores(restoredScores);
       setTurnNumber(Math.floor(restoredHistory.length / 2));
@@ -551,20 +787,42 @@ export default function C3STSessionPage() {
           scenarioId,
           conversationHistory: [],
           intakeContext: intakeContext ?? undefined,
+          customFocus: focusParam || undefined,
+          generatedScenario: previewScenario ?? undefined,
         }),
       });
 
       if (!res.ok) throw new Error("Failed to start session");
 
       const data = await res.json();
+      const resolvedGender: "female" | "male" =
+        data.characterGender === "female"
+          ? "female"
+          : data.characterGender === "male"
+          ? "male"
+          : characterGender;
+      const resolvedDifficulty: PressureLevel =
+        normalizePressureLevel(data.difficulty) ?? activeDifficulty;
+
       setSessionId(data.sessionId ?? null);
+      if (typeof data.title === "string" && data.title.trim()) {
+        setActiveTitle(data.title);
+      }
+      if (typeof data.subtitle === "string" && data.subtitle.trim()) {
+        setActiveSubtitle(data.subtitle);
+      }
+      if (typeof data.situationBriefing === "string" && data.situationBriefing.trim()) {
+        setActiveBriefing(data.situationBriefing);
+      }
       setCharacterName(data.characterName);
       setCharacterRole(data.characterRole);
+      setCharacterGender(resolvedGender);
+      setActiveDifficulty(resolvedDifficulty);
       setMaxTurns(data.maxTurns ?? 6);
 
       setConversation([{ role: "assistant", content: data.openingLine }]);
-      // Speak the opening line with Resonance™ — use scenario voice map
-      const voiceId = SCENARIO_VOICE_MAP[scenarioId] ?? 'declan';
+      // Speak the opening line with Resonance™ routed by characterGender
+      const voiceId = resolveVoiceId(scenarioId, resolvedGender, resolvedDifficulty);
       speakWithResonance(data.openingLine, voiceId);
       setPhase("simulation");
     } catch {
@@ -627,8 +885,8 @@ export default function C3STSessionPage() {
 
       setConversation(updatedConversationWithAI);
 
-      // Speak AI character response aloud with Resonance™
-      const voiceId = SCENARIO_VOICE_MAP[scenarioId] ?? 'declan';
+      // Speak AI character response aloud with Resonance™ routed by characterGender
+      const voiceId = resolveVoiceId(scenarioId, characterGender, activeDifficulty);
       speakWithResonance(data.characterResponse, voiceId);
 
       const nextTurnScores = [...turnScores, data.turnScore];
@@ -656,7 +914,7 @@ export default function C3STSessionPage() {
             body: JSON.stringify({
               module: "c3st",
               sessionId,
-              topicOrRole: `${scenario.title} (${characterName || scenario.characterName})`,
+              topicOrRole: `${activeTitle || scenario.title} (${characterName || scenario.characterName})`,
               transcript: userTranscript,
               durationSeconds: visualPayload.telemetry?.durationSeconds,
               telemetry: visualPayload.telemetry,
@@ -797,6 +1055,23 @@ export default function C3STSessionPage() {
   // PHASE: BRIEFING
   // ====================================================================
   if (phase === "briefing") {
+    const isTailoring = shouldTailor && (!intakeHydrated || previewLoading);
+    const displayTitle = previewScenario?.title || activeTitle || scenario.title;
+    const displaySubtitle = previewScenario?.subtitle || activeSubtitle || scenario.subtitle;
+    const displayBriefing =
+      previewScenario?.situationBriefing || activeBriefing || scenario.briefing;
+    const displayOpponentName =
+      previewScenario?.characterName || characterName || scenario.characterName;
+    const displayOpponentRole =
+      previewScenario?.characterRole || characterRole || scenario.characterRole;
+    const displayDifficulty: PressureLevel =
+      previewScenario?.difficulty ?? savedPressure ?? activeDifficulty ?? scenario.difficulty;
+    const diffBadge = DIFFICULTY_META[displayDifficulty];
+    const tailoredRoleSummary =
+      savedRole && savedIndustry
+        ? `${savedRole} · ${savedIndustry}`
+        : savedRole || savedIndustry;
+
     return (
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12">
         <Link
@@ -807,28 +1082,119 @@ export default function C3STSessionPage() {
         </Link>
 
         <div className="mb-6">
-          <span
-            className="text-xs font-black uppercase tracking-widest block mb-2"
-            style={{ color: scenario.color }}
-          >
-            Learning · Briefing
-          </span>
-          <h1 className="text-3xl font-black text-clean mb-2">{scenario.title}</h1>
+          <div className="flex flex-wrap items-center gap-2 mb-2">
+            <span
+              className="text-xs font-black uppercase tracking-widest"
+              style={{ color: scenario.color }}
+            >
+              Learning · Briefing
+            </span>
+            <span
+              className="text-[11px] font-bold px-2.5 py-0.5 rounded-full"
+              style={{
+                color: diffBadge.color,
+                backgroundColor: `${diffBadge.color}18`,
+                border: `1px solid ${diffBadge.color}40`,
+              }}
+            >
+              Calibrated: {diffBadge.label}
+            </span>
+            {tailoredRoleSummary && (
+              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-cleared/10 text-cleared border border-cleared/30">
+                {tailoredRoleSummary}
+              </span>
+            )}
+          </div>
+          {isTailoring ? (
+            <div className="space-y-2.5 mt-2">
+              <div className="h-8 w-3/4 rounded-lg bg-chamber/80 animate-pulse" />
+              <div className="h-4 w-1/2 rounded-lg bg-chamber/60 animate-pulse" />
+            </div>
+          ) : (
+            <>
+              <h1 className="text-3xl font-black text-clean mb-1.5">
+                {displayTitle}
+              </h1>
+              {displaySubtitle && (
+                <p className="text-edge text-sm">{displaySubtitle}</p>
+              )}
+            </>
+          )}
         </div>
 
-        {/* Briefing card */}
-        <div
-          className="p-6 rounded-2xl border mb-6"
-          style={{
-            backgroundColor: `${scenario.color}08`,
-            borderColor: `${scenario.color}20`,
-          }}
-        >
-          <h2 className="text-clean font-bold text-sm uppercase tracking-wider mb-3">
-            Situation Briefing
-          </h2>
-          <p className="text-clean text-sm leading-relaxed">{scenario.briefing}</p>
-        </div>
+        {/* Briefing card — shows crisp Presenz skeleton while tailoring */}
+        {isTailoring ? (
+          <div className="p-6 rounded-2xl border border-cleared/25 bg-chamber/60 mb-6">
+            <div className="flex items-center gap-2.5 mb-4">
+              <span className="w-4 h-4 border-2 border-cleared border-t-transparent rounded-full animate-spin flex-shrink-0" />
+              <span className="text-cleared text-xs font-bold uppercase tracking-wider">
+                Tailoring scenario for {savedRole || "your role"}
+                {savedPressure
+                  ? ` (${DIFFICULTY_META[savedPressure].label})`
+                  : ""}
+                ...
+              </span>
+            </div>
+            <div className="space-y-2.5">
+              <div className="h-3.5 w-full rounded bg-obsidian/70 animate-pulse" />
+              <div className="h-3.5 w-11/12 rounded bg-obsidian/70 animate-pulse" />
+              <div className="h-3.5 w-4/5 rounded bg-obsidian/70 animate-pulse" />
+            </div>
+          </div>
+        ) : (
+          <div
+            className="p-6 rounded-2xl border mb-6"
+            style={{
+              backgroundColor: `${scenario.color}08`,
+              borderColor: `${scenario.color}25`,
+            }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h2 className="text-clean font-bold text-sm uppercase tracking-wider">
+                Situation Briefing
+              </h2>
+              {shouldTailor && (
+                <button
+                  type="button"
+                  onClick={() => void loadAdaptivePreview()}
+                  disabled={previewLoading || loading}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-obsidian/70 hover:bg-obsidian border border-edge/20 hover:border-cleared/50 text-edge hover:text-clean text-xs font-semibold transition-all disabled:opacity-50"
+                >
+                  <RefreshCw
+                    size={12}
+                    className={previewLoading ? "animate-spin" : ""}
+                  />
+                  Regenerate Scenario
+                </button>
+              )}
+            </div>
+
+            <p className="text-clean text-sm leading-relaxed mb-4">
+              {displayBriefing}
+            </p>
+
+            {/* Opponent preview chip */}
+            <div className="pt-3 border-t border-edge/10 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs">
+                <span className="w-6 h-6 rounded-full bg-obsidian/80 border border-edge/20 flex items-center justify-center flex-shrink-0">
+                  <User size={12} className="text-cleared" />
+                </span>
+                <span className="text-edge">
+                  Speaking with{" "}
+                  <span className="text-clean font-bold">
+                    {displayOpponentName}
+                  </span>{" "}
+                  · {displayOpponentRole}
+                </span>
+              </div>
+              {previewScenario?.isAdaptive && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-cleared">
+                  <Sparkles size={11} /> Role-Adapted
+                </span>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* What you&apos;ll be evaluated on */}
         <div className="p-5 rounded-xl bg-chamber/60 border border-edge/10 mb-6">
@@ -889,7 +1255,7 @@ export default function C3STSessionPage() {
               Unfinished session found
             </p>
             <p className="text-edge text-xs leading-relaxed mb-4">
-              You have an unfinished {scenario.title} session ({pendingResume.turnCount}{" "}
+              You have an unfinished {displayTitle} session ({pendingResume.turnCount}{" "}
               {pendingResume.turnCount === 1 ? "turn" : "turns"} completed).
             </p>
             <div className="flex flex-col sm:flex-row gap-2.5">
@@ -926,7 +1292,7 @@ export default function C3STSessionPage() {
 
         <button
           onClick={startSimulation}
-          disabled={loading || resuming}
+          disabled={loading || resuming || isTailoring}
           className="w-full min-h-[48px] py-4 rounded-full font-bold transition-all flex items-center justify-center gap-2 disabled:opacity-60 hover:opacity-90"
           style={{ backgroundColor: scenario.buttonBg, color: scenario.buttonText }}
         >
@@ -934,6 +1300,11 @@ export default function C3STSessionPage() {
             <>
               <span className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
               Starting Simulation...
+            </>
+          ) : isTailoring ? (
+            <>
+              <span className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+              Tailoring Scenario...
             </>
           ) : (
             <>
@@ -1158,7 +1529,7 @@ export default function C3STSessionPage() {
           >
             Live Simulation
           </span>
-          <h1 className="text-xl font-black text-clean">{scenario.title}</h1>
+          <h1 className="text-xl font-black text-clean">{activeTitle || scenario.title}</h1>
           {characterName && (
             <p className="text-edge text-xs mt-0.5">
               <span className="font-semibold text-clean">{characterName}</span>{" "}
@@ -1462,5 +1833,21 @@ export default function C3STSessionPage() {
           : "Press Enter to send · Shift+Enter for new line"}
       </p>
     </div>
+  );
+}
+
+export default function C3STSessionPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12">
+          <div className="h-6 w-32 rounded bg-chamber/70 animate-pulse mb-6" />
+          <div className="h-10 w-2/3 rounded bg-chamber/80 animate-pulse mb-4" />
+          <div className="h-40 w-full rounded-2xl bg-chamber/60 animate-pulse" />
+        </div>
+      }
+    >
+      <LearningSessionContent />
+    </Suspense>
   );
 }

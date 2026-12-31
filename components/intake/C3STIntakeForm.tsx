@@ -13,18 +13,23 @@ import type { C3STFormData } from "@/hooks/useModuleIntake";
 
 const INDUSTRIES = [
   "Technology / Software",
-  "Finance / Banking",
-  "Consulting",
+  "Security & Public Safety",
   "Healthcare",
-  "Marketing",
+  "Finance / Banking",
+  "Hospitality & Retail",
+  "Government / Public Sector",
+  "Trades & Logistics",
+  "Education",
+  "Consulting",
   "Sales",
+  "Marketing",
   "Operations",
   "Product Management",
   "Design / UX",
   "Data / Analytics",
-  "Education",
   "Legal",
   "Real Estate",
+  "Nonprofit / Community",
   "Other",
 ];
 
@@ -74,10 +79,20 @@ interface Props {
 }
 
 export default function C3STIntakeForm({ prefillData, onSubmit, onSkip }: Props) {
+  const prefilledIndustry =
+    typeof prefillData?.c3st_industry === "string"
+      ? prefillData.c3st_industry.trim()
+      : "";
+  const isCustomPrefill =
+    prefilledIndustry.length > 0 && !INDUSTRIES.includes(prefilledIndustry);
+  const isEditing = Boolean(prefilledIndustry);
+
   const [industry, setIndustry] = useState<string>(
-    (prefillData?.c3st_industry as string) ?? ""
+    isCustomPrefill ? "Other" : prefilledIndustry
   );
-  const [customIndustry, setCustomIndustry] = useState<string>("");
+  const [customIndustry, setCustomIndustry] = useState<string>(
+    isCustomPrefill ? prefilledIndustry : ""
+  );
   const [role, setRole] = useState<string>(
     (prefillData?.c3st_role as string) ?? ""
   );
@@ -150,7 +165,7 @@ export default function C3STIntakeForm({ prefillData, onSubmit, onSkip }: Props)
             className="w-full bg-obsidian/60 border border-edge/20 text-clean rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-cleared/60 transition-colors appearance-none cursor-pointer"
           >
             <option value="" disabled className="text-edge/40 bg-chamber">
-              e.g. Tech, Finance, Healthcare, Education…
+              e.g. Security &amp; Public Safety, Healthcare, Tech, Finance…
             </option>
             {INDUSTRIES.map((ind) => (
               <option key={ind} value={ind} className="bg-chamber">
@@ -187,7 +202,7 @@ export default function C3STIntakeForm({ prefillData, onSubmit, onSkip }: Props)
         </label>
         <input
           type="text"
-          placeholder="e.g. Startup Founder, Sales Director, MBA Student, Team Lead"
+          placeholder="e.g. Security Officer, Team Lead, Sales Director, Nurse, MBA Student"
           value={role}
           onChange={(e) => setRole(e.target.value)}
           className="w-full bg-obsidian/60 border border-edge/20 text-clean placeholder-edge/40 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-cleared/60 transition-colors"
@@ -272,13 +287,18 @@ export default function C3STIntakeForm({ prefillData, onSubmit, onSkip }: Props)
           disabled={submitting}
           className="w-full bg-cleared/20 hover:bg-cleared/30 border border-cleared/40 text-clean font-bold py-3.5 rounded-full transition-all flex items-center justify-center gap-2 disabled:opacity-60"
         >
-          {submitting ? "Saving…" : "Enter the Scenario"} <ArrowRight size={16} />
+          {submitting
+            ? "Saving…"
+            : isEditing
+            ? "Save Training Profile"
+            : "Enter the Scenario"}{" "}
+          <ArrowRight size={16} />
         </button>
         <button
           onClick={onSkip}
           className="w-full text-edge/50 hover:text-edge text-xs py-2 transition-colors"
         >
-          Skip for now
+          {isEditing ? "Cancel" : "Skip for now"}
         </button>
       </div>
     </div>

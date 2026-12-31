@@ -16,6 +16,46 @@ import { NextRequest, NextResponse } from "next/server";
 
 type Module = "landit" | "orate" | "c3st";
 
+function getPgErrorCode(err: unknown): string | undefined {
+  if (!err || typeof err !== "object") return undefined;
+  const e = err as { code?: unknown; cause?: { code?: unknown } };
+  if (typeof e.code === "string") return e.code;
+  if (e.cause && typeof e.cause.code === "string") return e.cause.code;
+  return undefined;
+}
+
+async function ensureModulePreferencesTable(): Promise<void> {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS presenz_module_preferences (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_profile_id uuid NOT NULL,
+      module text NOT NULL,
+      intake_skipped boolean NOT NULL DEFAULT false,
+      intake_completed_at timestamptz,
+      landit_industry text,
+      landit_target_role text,
+      landit_experience text,
+      landit_practice_areas text[],
+      landit_challenge text,
+      orate_context text,
+      orate_audience text,
+      orate_weaknesses text[],
+      orate_session_goal text,
+      c3st_industry text,
+      c3st_role text,
+      c3st_pressure_level text,
+      c3st_scenario_goals text[],
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      UNIQUE (user_profile_id, module)
+    );
+  `);
+  await pool.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS presenz_module_preferences_user_module_idx
+    ON presenz_module_preferences (user_profile_id, module);
+  `);
+}
+
 async function getUserId(): Promise<string | null> {
   const session = await auth.api.getSession({ headers: await headers() });
   return session?.user?.id || null;
@@ -50,7 +90,6 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ preferences: null });
     }
 
-    // Raw SQL for module preferences (table may not exist yet in new DB — graceful fallback)
     try {
       const result = await pool.query(
         `SELECT * FROM presenz_module_preferences
@@ -59,9 +98,13 @@ export async function GET(req: NextRequest) {
         [profile.id, targetModule]
       );
       return NextResponse.json({ preferences: result.rows[0] ?? null });
-    } catch {
-      // Table doesn't exist yet — return empty
-      return NextResponse.json({ preferences: null });
+    } catch (dbErr) {
+      if (getPgErrorCode(dbErr) === "42P01") {
+        // Table doesn't exist yet — return empty gracefully
+        return NextResponse.json({ preferences: null });
+      }
+      console.error("[module-preferences GET] DB error:", dbErr);
+      return NextResponse.json({ error: "Failed to load module preferences" }, { status: 500 });
     }
   } catch (err) {
     console.error("[module-preferences GET] Error:", err);
@@ -130,24 +173,32 @@ export async function POST(req: NextRequest) {
       if (fields.c3st_scenario_goals !== undefined) upsertData.c3st_scenario_goals = fields.c3st_scenario_goals;
     }
 
-    try {
-      // Build dynamic upsert — column names from upsert data
-      const cols = Object.keys(upsertData);
-      const vals = Object.values(upsertData);
-      const placeholders = cols.map((_, i) => `$${i + 1}`).join(", ");
-      const updateCols = cols
-        .filter((c) => c !== "user_profile_id" && c !== "module")
-        .map((c) => `${c} = EXCLUDED.${c}`)
-        .join(", ");
-
-      const result = await pool.query(
-        `INSERT INTO presenz_module_preferences (${cols.join(", ")})
+    const cols = Object.keys(upsertData);
+    const vals = Object.values(upsertData);
+    const placeholders = cols.map((_, i) => `$${i + 1}`).join(", ");
+    const updateCols = cols
+      .filter((c) => c !== "user_profile_id" && c !== "module")
+      .map((c) => `${c} = EXCLUDED.${c}`)
+      .join(", ");
+    const upsertSql = `INSERT INTO presenz_module_preferences (${cols.join(", ")})
          VALUES (${placeholders})
          ON CONFLICT (user_profile_id, module)
          DO UPDATE SET ${updateCols}
-         RETURNING *`,
-        vals
-      );
+         RETURNING *`;
+
+    try {
+      let result;
+      try {
+        result = await pool.query(upsertSql, vals);
+      } catch (dbErr) {
+        console.error("[module-preferences POST] DB error:", dbErr);
+        if (getPgErrorCode(dbErr) === "42P01") {
+          await ensureModulePreferencesTable();
+          result = await pool.query(upsertSql, vals);
+        } else {
+          throw dbErr;
+        }
+      }
 
       await logUserActivity({
         userId,
@@ -159,9 +210,12 @@ export async function POST(req: NextRequest) {
       });
 
       return NextResponse.json({ preferences: result.rows[0] });
-    } catch {
-      // Table may not exist yet
-      return NextResponse.json({ preferences: upsertData });
+    } catch (dbErr) {
+      console.error("[module-preferences POST] Persistent DB failure:", dbErr);
+      return NextResponse.json(
+        { error: "Failed to save module preferences" },
+        { status: 500 }
+      );
     }
   } catch (err) {
     console.error("[module-preferences POST] Error:", err);
