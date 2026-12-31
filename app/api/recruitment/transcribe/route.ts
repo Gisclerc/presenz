@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// /api/landit/transcribe/route.ts — Universal Speech-to-Text via Google Gemini
+// /api/recruitment/transcribe/route.ts — Universal Speech-to-Text via Google Gemini
 // Fallback & cross-browser transcription endpoint when Web Speech API is
 // unavailable or fails with network / service-not-allowed errors.
 // ─────────────────────────────────────────────────────────────────────────────

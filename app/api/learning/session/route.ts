@@ -11,10 +11,10 @@ import {
 import { pool } from "@/lib/db";
 import { logUserActivity } from "@/lib/activity";
 import {
-  buildC3STContext,
+  buildLearningContext,
   getPressureCalibration,
   normalizePressureLevel,
-  type C3STIntakeData,
+  type LearningIntakeData,
   type PressureLevel,
 } from "@/lib/intake-context";
 
@@ -502,17 +502,17 @@ function stripMarkdown(text: string): string {
 
 function hasAdaptiveInputs(
   scenarioId: string,
-  intakeContext?: C3STIntakeData,
+  intakeContext?: LearningIntakeData,
   customFocus?: string
 ): boolean {
   if (scenarioId === "custom") return true;
   if (typeof customFocus === "string" && customFocus.trim().length > 0) return true;
   if (!intakeContext) return false;
   return Boolean(
-    (typeof intakeContext.c3st_role === "string" && intakeContext.c3st_role.trim()) ||
-      (typeof intakeContext.c3st_industry === "string" &&
-        intakeContext.c3st_industry.trim()) ||
-      normalizePressureLevel(intakeContext.c3st_pressure_level)
+    (typeof intakeContext.learning_role === "string" && intakeContext.learning_role.trim()) ||
+      (typeof intakeContext.learning_industry === "string" &&
+        intakeContext.learning_industry.trim()) ||
+      normalizePressureLevel(intakeContext.learning_pressure_level)
   );
 }
 
@@ -803,25 +803,25 @@ function sanitizeAdaptiveScenario(
 
 async function generateAdaptiveScenario(params: {
   scenarioId: string;
-  intakeContext?: C3STIntakeData;
+  intakeContext?: LearningIntakeData;
   customFocus?: string;
 }): Promise<AdaptiveScenario> {
   const { scenarioId, intakeContext } = params;
   const basePersona = SCENARIO_PERSONAS[scenarioId] ?? SCENARIO_PERSONAS.custom;
   const role =
-    typeof intakeContext?.c3st_role === "string"
-      ? intakeContext.c3st_role.trim().slice(0, 100)
+    typeof intakeContext?.learning_role === "string"
+      ? intakeContext.learning_role.trim().slice(0, 100)
       : "";
   const industry =
-    typeof intakeContext?.c3st_industry === "string"
-      ? intakeContext.c3st_industry.trim().slice(0, 100)
+    typeof intakeContext?.learning_industry === "string"
+      ? intakeContext.learning_industry.trim().slice(0, 100)
       : "";
   const cleanFocus =
     typeof params.customFocus === "string"
       ? params.customFocus.trim().slice(0, 300)
       : "";
   const explicitPressure = normalizePressureLevel(
-    intakeContext?.c3st_pressure_level
+    intakeContext?.learning_pressure_level
   );
   const targetDifficulty: PressureLevel =
     explicitPressure ?? basePersona.difficulty;
@@ -906,14 +906,14 @@ ${cleanFocus ? `- User's Custom Situation Focus: "${cleanFocus}"` : "- User's Cu
 
     if (!isTechUser && containsDisallowedTechBleed(sanitized)) {
       console.warn(
-        "[c3st/session] Generated scenario contained tech bleed for non-tech user; using deterministic fallback."
+        "[learning/session] Generated scenario contained tech bleed for non-tech user; using deterministic fallback."
       );
       return fallback;
     }
 
     return sanitized;
   } catch (err) {
-    console.warn("[c3st/session] Adaptive scenario generation fell back:", err);
+    console.warn("[learning/session] Adaptive scenario generation fell back:", err);
     return fallback;
   }
 }
@@ -988,7 +988,7 @@ interface SessionRequest {
   userMessage?: string;
   conversationHistory?: ConversationTurn[];
   sessionId?: string;
-  intakeContext?: C3STIntakeData;
+  intakeContext?: LearningIntakeData;
   customFocus?: string;
   previewToken?: string | null;
   turnCount?: number;
@@ -1152,7 +1152,7 @@ export async function POST(req: NextRequest) {
              clerk_user_id, session_type, topic_or_scenario, status, module,
              conversation_history, turn_count, last_activity_at, metadata
            )
-           VALUES ($1, 'c3st', $2, 'active', 'c3st', $3, 0, now(), $4) RETURNING id`,
+           VALUES ($1, 'learning', $2, 'active', 'learning', $3, 0, now(), $4) RETURNING id`,
           [
             userId,
             scenarioId,
@@ -1266,7 +1266,7 @@ export async function POST(req: NextRequest) {
         const result = await pool.query(
           `SELECT id, topic_or_scenario, turn_count, created_at, metadata->>'title' AS title
            FROM presenz_sessions 
-           WHERE clerk_user_id = $1 AND module = 'c3st' AND status = 'active' 
+           WHERE clerk_user_id = $1 AND module = 'learning' AND status = 'active' 
            ORDER BY created_at DESC LIMIT 1`,
           [userId]
         );
@@ -1385,11 +1385,11 @@ export async function POST(req: NextRequest) {
         existingMetadata.intakeContext &&
         typeof existingMetadata.intakeContext === "object" &&
         !Array.isArray(existingMetadata.intakeContext)
-          ? (existingMetadata.intakeContext as C3STIntakeData)
+          ? (existingMetadata.intakeContext as LearningIntakeData)
           : undefined;
       const effectiveIntake = storedIntake ?? intakeContext;
       const effectiveIntakePrefix = effectiveIntake
-        ? buildC3STContext(effectiveIntake)
+        ? buildLearningContext(effectiveIntake)
         : "";
 
       const activeTitle =
@@ -1423,7 +1423,7 @@ export async function POST(req: NextRequest) {
             ? existingMetadata.difficulty
             : null
         ) ??
-        normalizePressureLevel(effectiveIntake?.c3st_pressure_level) ??
+        normalizePressureLevel(effectiveIntake?.learning_pressure_level) ??
         persona.difficulty;
       const pressureCalibration = getPressureCalibration(activeDifficulty);
 
@@ -1503,7 +1503,7 @@ USER'S LATEST RESPONSE (the one to evaluate):
           });
         } catch (err: unknown) {
           if (err instanceof Error && err.name === "AbortError") {
-            console.warn("[C3ST Scoring] Scoring call timed out — using defaults");
+            console.warn("[Learning Scoring] Scoring call timed out — using defaults");
           } else {
             throw err;
           }
@@ -1513,7 +1513,7 @@ USER'S LATEST RESPONSE (the one to evaluate):
         turnScore = { ...turnScore, ...parsed };
       } catch (parseError) {
         // Scoring failure is non-fatal (F22 — discriminating log)
-        console.error("[C3ST Scoring] JSON parse failed — returning default scores. Raw response:", String(parseError).substring(0, 200));
+        console.error("[Learning Scoring] JSON parse failed — returning default scores. Raw response:", String(parseError).substring(0, 200));
         console.warn("Turn scoring parse failed");
       }
 
@@ -1562,7 +1562,7 @@ ${DEBRIEF_PROMPT}`;
             });
           } catch (err: unknown) {
             if (err instanceof Error && err.name === "AbortError") {
-              console.warn("[C3ST Debrief] Debrief call timed out — using default debrief");
+              console.warn("[Learning Debrief] Debrief call timed out — using default debrief");
             } else {
               throw err;
             }
@@ -1638,7 +1638,7 @@ ${DEBRIEF_PROMPT}`;
             );
             updatedRowCount = updateResult.rowCount ?? 0;
           } catch (updateErr) {
-            console.error("[c3st/session] Failed to update completed session record:", updateErr);
+            console.error("[learning/session] Failed to update completed session record:", updateErr);
           }
 
           if (updatedRowCount > 0) {
@@ -1660,21 +1660,21 @@ ${DEBRIEF_PROMPT}`;
                 );
               } else {
                 console.error(
-                  "[c3st/session] Could not resolve scenario UUID for slug:",
+                  "[learning/session] Could not resolve scenario UUID for slug:",
                   scenarioId
                 );
               }
             } catch (outcomeErr) {
-              console.error("[c3st/session] Failed to insert scenario outcome:", outcomeErr);
+              console.error("[learning/session] Failed to insert scenario outcome:", outcomeErr);
             }
 
-            // Recalculate live Learning (c3st) score and overall Readiness score (non-fatal)
+            // Recalculate live Learning score and overall Readiness score (non-fatal)
             try {
               const avgResult = await pool.query(
                 `SELECT AVG(overall_score)::float AS avg_score
                  FROM presenz_sessions
                  WHERE clerk_user_id = $1
-                   AND module = 'c3st'
+                   AND module = 'learning'
                    AND status = 'completed'
                    AND overall_score IS NOT NULL`,
                 [userId]
@@ -1684,7 +1684,7 @@ ${DEBRIEF_PROMPT}`;
               const hasAvg = typeof rawAvg === "number" && Number.isFinite(rawAvg);
 
               const profileResult = await pool.query(
-                `SELECT landit_score, orate_score, c3st_score
+                `SELECT recruitment_score, development_score, learning_score
                  FROM presenz_user_profiles
                  WHERE clerk_user_id = $1
                  LIMIT 1`,
@@ -1693,38 +1693,38 @@ ${DEBRIEF_PROMPT}`;
 
               if (profileResult.rows.length > 0) {
                 const prof = profileResult.rows[0];
-                const prevC3st = parseFloat(prof.c3st_score ?? "0") || 0;
-                const newC3st = hasAvg
+                const prevLearning = parseFloat(prof.learning_score ?? "0") || 0;
+                const newLearning = hasAvg
                   ? Math.round(rawAvg * 100) / 100
                   : Math.round(finalScore * 100) / 100;
-                const landitScore = parseFloat(prof.landit_score ?? "0") || 0;
-                const orateScore = parseFloat(prof.orate_score ?? "0") || 0;
+                const recruitmentScore = parseFloat(prof.recruitment_score ?? "0") || 0;
+                const developmentScore = parseFloat(prof.development_score ?? "0") || 0;
                 const readinessScore =
                   Math.round(
-                    (landitScore * 0.4 + orateScore * 0.35 + newC3st * 0.25) * 100
+                    (recruitmentScore * 0.4 + developmentScore * 0.35 + newLearning * 0.25) * 100
                   ) / 100;
-                const delta = Math.round((newC3st - prevC3st) * 100) / 100;
+                const delta = Math.round((newLearning - prevLearning) * 100) / 100;
 
                 await pool.query(
                   `UPDATE presenz_user_profiles
-                   SET c3st_score = $1,
+                   SET learning_score = $1,
                        readiness_score = $2,
                        last_active_at = now(),
                        updated_at = now()
                    WHERE clerk_user_id = $3`,
-                  [newC3st.toFixed(2), readinessScore.toFixed(2), userId]
+                  [newLearning.toFixed(2), readinessScore.toFixed(2), userId]
                 );
 
                 await pool.query(
                   `INSERT INTO presenz_readiness_history
                      (clerk_user_id, module, score, delta, trigger_session_id, recorded_at)
-                   VALUES ($1, 'c3st', $2, $3, $4, now())`,
-                  [userId, newC3st.toFixed(2), delta.toFixed(2), sessionId]
+                   VALUES ($1, 'learning', $2, $3, $4, now())`,
+                  [userId, newLearning.toFixed(2), delta.toFixed(2), sessionId]
                 );
               }
             } catch (readinessErr) {
               console.error(
-                "[c3st/session] Readiness recalculation error (non-fatal):",
+                "[learning/session] Readiness recalculation error (non-fatal):",
                 readinessErr
               );
             }
@@ -1772,7 +1772,7 @@ ${DEBRIEF_PROMPT}`;
 
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
   } catch (err) {
-    console.error("C3ST session error:", err);
+    console.error("Learning session error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

@@ -21,14 +21,11 @@ export function resolveModuleDashboardPath(
   if (!normalized) return null;
 
   switch (normalized) {
-    case "landit":
     case "recruitment":
       return "/dashboard/recruitment";
-    case "orate":
     case "development":
       return "/dashboard/development";
     case "learning":
-    case "c3st":
       return "/dashboard/learning";
     default:
       return null;
@@ -79,7 +76,7 @@ export function sanitizeRedirectUrl(rawUrl: SearchParamValue): string | null {
 
 /**
  * Resolves the safe post-authentication destination from query params:
- * 1. Explicit module slug (?module=landit|recruitment|orate|development|learning|c3st)
+ * 1. Explicit module slug (?module=recruitment|development|learning)
  * 2. Validated relative ?redirect_url=...
  * 3. Fallback (defaults to "/dashboard")
  */

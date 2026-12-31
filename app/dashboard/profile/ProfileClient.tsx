@@ -113,9 +113,9 @@ const TIMELINE_OPTIONS = [
 ];
 
 const MODULE_OPTIONS = [
-  { value: "orate", label: "Development" },
-  { value: "c3st", label: "Learning" },
-  { value: "landit", label: "Recruitment" },
+  { value: "development", label: "Development" },
+  { value: "learning", label: "Learning" },
+  { value: "recruitment", label: "Recruitment" },
 ];
 
 const DURATION_OPTIONS = [
@@ -727,9 +727,9 @@ export default function ProfileClient({
                   {MODULE_OPTIONS.map((mod) => {
                     const checked = form.preferred_modules.includes(mod.value);
                     const color =
-                      mod.value === "orate"
+                      mod.value === "development"
                         ? "#C8C8C8"
-                        : mod.value === "landit"
+                        : mod.value === "recruitment"
                         ? "#1A6EFF"
                         : "#22C55E";
                     return (

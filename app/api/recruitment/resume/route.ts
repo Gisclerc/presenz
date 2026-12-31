@@ -135,7 +135,7 @@ async function analyzeResumeWithGemini(input: {
   return parsed;
 }
 
-// ── POST /api/landit/resume ────────────────────────────────────────
+// ── POST /api/recruitment/resume ───────────────────────────────────
 // TODO: File storage (resume upload) needs migration from Supabase Storage.
 // For Hetzner deployment, use local Docker volume mount at /app/uploads/resumes
 // or configure an S3-compatible endpoint (Hetzner Object Storage / MinIO).
@@ -248,7 +248,7 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// ── GET /api/landit/resume ─────────────────────────────────────────
+// ── GET /api/recruitment/resume ────────────────────────────────────
 
 export async function GET() {
   try {

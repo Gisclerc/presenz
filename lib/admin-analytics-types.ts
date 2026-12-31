@@ -165,7 +165,7 @@ export interface AdminUserDetailResponse {
   activityTimeline: UserActivityTimelineItem[];
 }
 
-const C3ST_SCENARIO_TITLES: Record<string, string> = {
+const LEARNING_SCENARIO_TITLES: Record<string, string> = {
   negotiation: "Offer Negotiation",
   "manager-conflict": "Difficult Manager Conversation",
   "college-interview": "College Admissions Interview",
@@ -177,5 +177,5 @@ export function humanizeScenarioTitle(raw: string | null | undefined): string {
   if (!raw) return "Learning Simulation";
   const trimmed = raw.trim();
   if (!trimmed) return "Learning Simulation";
-  return C3ST_SCENARIO_TITLES[trimmed.toLowerCase()] ?? trimmed;
+  return LEARNING_SCENARIO_TITLES[trimmed.toLowerCase()] ?? trimmed;
 }

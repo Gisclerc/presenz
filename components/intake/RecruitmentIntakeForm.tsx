@@ -1,13 +1,13 @@
 "use client";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// components/intake/LandItIntakeForm.tsx — Recruitment Module Intake
+// components/intake/RecruitmentIntakeForm.tsx — Recruitment Module Intake
 // Sprint: Intake Forms — 2026-08-02
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useState } from "react";
 import { ArrowRight, ChevronDown } from "lucide-react";
-import type { LandItFormData } from "@/hooks/useModuleIntake";
+import type { RecruitmentFormData } from "@/hooks/useModuleIntake";
 
 // ─── Data ─────────────────────────────────────────────────────────────────────
 
@@ -47,26 +47,26 @@ const PRACTICE_OPTIONS = [
 
 interface Props {
   prefillData?: Record<string, unknown> | null;
-  onSubmit: (data: LandItFormData) => Promise<void>;
+  onSubmit: (data: RecruitmentFormData) => Promise<void>;
   onSkip: () => void;
 }
 
-export default function LandItIntakeForm({ prefillData, onSubmit, onSkip }: Props) {
+export default function RecruitmentIntakeForm({ prefillData, onSubmit, onSkip }: Props) {
   const [industry, setIndustry] = useState<string>(
-    (prefillData?.landit_industry as string) ?? ""
+    (prefillData?.recruitment_industry as string) ?? ""
   );
   const [customIndustry, setCustomIndustry] = useState<string>("");
   const [targetRole, setTargetRole] = useState<string>(
-    (prefillData?.landit_target_role as string) ?? ""
+    (prefillData?.recruitment_target_role as string) ?? ""
   );
   const [experience, setExperience] = useState<string>(
-    (prefillData?.landit_experience as string) ?? ""
+    (prefillData?.recruitment_experience as string) ?? ""
   );
   const [practiceAreas, setPracticeAreas] = useState<string[]>(
-    (prefillData?.landit_practice_areas as string[]) ?? []
+    (prefillData?.recruitment_practice_areas as string[]) ?? []
   );
   const [challenge, setChallenge] = useState<string>(
-    (prefillData?.landit_challenge as string) ?? ""
+    (prefillData?.recruitment_challenge as string) ?? ""
   );
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -93,11 +93,11 @@ export default function LandItIntakeForm({ prefillData, onSubmit, onSkip }: Prop
     setSubmitting(true);
     try {
       await onSubmit({
-        landit_industry: effectiveIndustry,
-        landit_target_role: targetRole.trim(),
-        landit_experience: experience,
-        landit_practice_areas: practiceAreas,
-        landit_challenge: challenge.trim(),
+        recruitment_industry: effectiveIndustry,
+        recruitment_target_role: targetRole.trim(),
+        recruitment_experience: experience,
+        recruitment_practice_areas: practiceAreas,
+        recruitment_challenge: challenge.trim(),
       });
     } finally {
       setSubmitting(false);

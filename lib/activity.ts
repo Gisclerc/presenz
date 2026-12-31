@@ -65,13 +65,13 @@ export function mapDbModuleToActivityModule(
   dbModule: string | null | undefined
 ): ActivityModule {
   const normalized = (dbModule ?? "").trim().toLowerCase();
-  if (normalized === "landit" || normalized === "recruitment") {
+  if (normalized === "recruitment") {
     return "recruitment";
   }
-  if (normalized === "orate" || normalized === "development") {
+  if (normalized === "development") {
     return "development";
   }
-  if (normalized === "c3st" || normalized === "learning") {
+  if (normalized === "learning") {
     return "learning";
   }
   return "account";

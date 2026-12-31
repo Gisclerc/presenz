@@ -11,9 +11,9 @@ import {
 
 const CLIENT_STORAGE_KEYS = [
   "presenz_onboarding",
-  "presenz_intake_landit",
-  "presenz_intake_orate",
-  "presenz_intake_c3st",
+  "presenz_intake_recruitment",
+  "presenz_intake_development",
+  "presenz_intake_learning",
 ];
 
 export function ResetProfileDataCard() {

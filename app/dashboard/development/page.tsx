@@ -50,13 +50,13 @@ const tools = [
   },
 ];
 
-interface OrateStat {
+interface DevelopmentStat {
   totalSessions: number;
   avgScore: number | null;
   streakDays: number;
 }
 
-async function getUserStats(userId: string): Promise<OrateStat> {
+async function getUserStats(userId: string): Promise<DevelopmentStat> {
   try {
     const result = await pool.query(
       `SELECT total_sessions, avg_overall_score, current_streak_days
@@ -81,18 +81,18 @@ async function getUserStats(userId: string): Promise<OrateStat> {
   }
 }
 
-export default async function OratePage() {
+export default async function DevelopmentPage() {
   // Fetch real user stats if authenticated
   const session = await auth.api.getSession({ headers: await headers() });
   const userId = session?.user?.id;
-  const stats: OrateStat = userId
+  const stats: DevelopmentStat = userId
     ? await getUserStats(userId)
     : { totalSessions: 0, avgScore: null, streakDays: 0 };
 
   // No redirect — guests can browse the tools
   return (
     <>
-      <IntakeGate module="orate" />
+      <IntakeGate module="development" />
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
       {/* Header */}
       <div className="mb-10">

@@ -78,7 +78,7 @@ export default function PricingPage() {
         </p>
       </section>
 
-      {/* C3ST Callout */}
+      {/* Learning Callout */}
       <section className="py-12 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="p-8 rounded-2xl border border-[#22C55E]/20 bg-[#22C55E]/5 text-center">
           <span

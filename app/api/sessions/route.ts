@@ -5,14 +5,14 @@ import { pool } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
-const VALID_MODULES = new Set(["landit", "orate", "c3st"]);
+const VALID_MODULES = new Set(["recruitment", "development", "learning"]);
 
 /**
  * GET /api/sessions
  * Returns sessions for authenticated user across all modules.
  * Optional query params:
  *   - limit: integer 1..50 (default 5)
- *   - module: "landit" | "orate" | "c3st"
+ *   - module: "recruitment" | "development" | "learning"
  */
 export async function GET(req: NextRequest) {
   try {

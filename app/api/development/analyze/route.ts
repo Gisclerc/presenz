@@ -4,12 +4,12 @@ import { headers } from "next/headers";
 import { generateGeminiText, parseGeminiJson } from "@/lib/gemini";
 import { pool } from "@/lib/db";
 import { logUserActivity } from "@/lib/activity";
-import { buildOrateContext, type OrateIntakeData } from "@/lib/intake-context";
+import { buildDevelopmentContext, type DevelopmentIntakeData } from "@/lib/intake-context";
 
 export const maxDuration = 60;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// POST /api/orate/analyze
+// POST /api/development/analyze
 //
 // Accepts: { transcript, drillType, topic, duration, targetAudience }
 // Returns: full speech coaching analysis from Gemini
@@ -92,7 +92,7 @@ export async function POST(req: NextRequest) {
     topic: string;
     duration: number | null; // seconds — null if user never started timer
     targetAudience: string;
-    intakeContext?: OrateIntakeData;
+    intakeContext?: DevelopmentIntakeData;
   };
 
   try {
@@ -104,7 +104,7 @@ export async function POST(req: NextRequest) {
   const { transcript, drillType, topic, duration, targetAudience, intakeContext } = body;
 
   // Build intake context prefix for AI injection
-  const intakePrefix = intakeContext ? buildOrateContext(intakeContext) : "";
+  const intakePrefix = intakeContext ? buildDevelopmentContext(intakeContext) : "";
 
   if (!transcript || transcript.trim().length < 20) {
     return NextResponse.json(
@@ -125,7 +125,7 @@ export async function POST(req: NextRequest) {
   try {
     const rlResult = await pool.query(
       `SELECT completed_at FROM presenz_sessions
-       WHERE clerk_user_id = $1 AND module = 'orate'
+       WHERE clerk_user_id = $1 AND module = 'development'
        ORDER BY completed_at DESC LIMIT 1`,
       [userId]
     );
@@ -140,7 +140,7 @@ export async function POST(req: NextRequest) {
       }
     }
   } catch (rlErr) {
-    console.warn("[orate/analyze] Rate limit check failed:", rlErr);
+    console.warn("[development/analyze] Rate limit check failed:", rlErr);
   }
 
   const wordCount = countWords(transcript);
@@ -222,7 +222,7 @@ For context: ${drillType === "Investor Pitch" ? "This is a pitch context — str
 
     aiAnalysis = parseGeminiJson<typeof aiAnalysis>(rawText);
   } catch (err) {
-    console.error("[orate/analyze] Gemini analysis failed:", err);
+    console.error("[development/analyze] Gemini analysis failed:", err);
     // Fallback scoring if Gemini fails
     aiAnalysis = {
       clarityScore: 70,
@@ -294,7 +294,7 @@ For context: ${drillType === "Investor Pitch" ? "This is a pitch context — str
        (clerk_user_id, module, session_type, status, overall_score, subscores, ai_feedback,
         transcript_text, duration_seconds, completed_at, metadata,
         topic_or_scenario, turn_count, conversation_history, last_activity_at)
-       VALUES ($1, 'orate', 'speech_coaching', 'completed', $2, $3, $4, $5, $6, now(), $7,
+       VALUES ($1, 'development', 'speech_coaching', 'completed', $2, $3, $4, $5, $6, now(), $7,
                $8, 1, $9, now())
        RETURNING id`,
       [
@@ -313,13 +313,13 @@ For context: ${drillType === "Investor Pitch" ? "This is a pitch context — str
     sessionId = sessionResult.rows[0]?.id ?? null;
 
     if (sessionId) {
-      // Recalculate live Development (orate) score and overall Readiness score (non-fatal)
+      // Recalculate live Development score and overall Readiness score (non-fatal)
       try {
         const avgResult = await pool.query(
           `SELECT AVG(overall_score)::float AS avg_score
            FROM presenz_sessions
            WHERE clerk_user_id = $1
-             AND module = 'orate'
+             AND module = 'development'
              AND status = 'completed'
              AND overall_score IS NOT NULL`,
           [userId]
@@ -329,7 +329,7 @@ For context: ${drillType === "Investor Pitch" ? "This is a pitch context — str
         const hasAvg = typeof rawAvg === "number" && Number.isFinite(rawAvg);
 
         const profileResult = await pool.query(
-          `SELECT landit_score, orate_score, c3st_score
+          `SELECT recruitment_score, development_score, learning_score
            FROM presenz_user_profiles
            WHERE clerk_user_id = $1
            LIMIT 1`,
@@ -338,37 +338,37 @@ For context: ${drillType === "Investor Pitch" ? "This is a pitch context — str
 
         if (profileResult.rows.length > 0) {
           const prof = profileResult.rows[0];
-          const prevOrate = parseFloat(prof.orate_score ?? "0") || 0;
-          const newOrate = hasAvg
+          const prevDevelopment = parseFloat(prof.development_score ?? "0") || 0;
+          const newDevelopment = hasAvg
             ? Math.round(rawAvg * 100) / 100
             : Math.round(aiAnalysis.overallScore * 100) / 100;
-          const landitScore = parseFloat(prof.landit_score ?? "0") || 0;
-          const c3stScore = parseFloat(prof.c3st_score ?? "0") || 0;
+          const recruitmentScore = parseFloat(prof.recruitment_score ?? "0") || 0;
+          const learningScore = parseFloat(prof.learning_score ?? "0") || 0;
           const readinessScore =
             Math.round(
-              (landitScore * 0.4 + newOrate * 0.35 + c3stScore * 0.25) * 100
+              (recruitmentScore * 0.4 + newDevelopment * 0.35 + learningScore * 0.25) * 100
             ) / 100;
-          const delta = Math.round((newOrate - prevOrate) * 100) / 100;
+          const delta = Math.round((newDevelopment - prevDevelopment) * 100) / 100;
 
           await pool.query(
             `UPDATE presenz_user_profiles
-             SET orate_score = $1,
+             SET development_score = $1,
                  readiness_score = $2,
                  last_active_at = now(),
                  updated_at = now()
              WHERE clerk_user_id = $3`,
-            [newOrate.toFixed(2), readinessScore.toFixed(2), userId]
+            [newDevelopment.toFixed(2), readinessScore.toFixed(2), userId]
           );
 
           await pool.query(
             `INSERT INTO presenz_readiness_history
                (clerk_user_id, module, score, delta, trigger_session_id, recorded_at)
-             VALUES ($1, 'orate', $2, $3, $4, now())`,
-            [userId, newOrate.toFixed(2), delta.toFixed(2), sessionId]
+             VALUES ($1, 'development', $2, $3, $4, now())`,
+            [userId, newDevelopment.toFixed(2), delta.toFixed(2), sessionId]
           );
         }
       } catch (readinessErr) {
-        console.error("[orate/analyze] Readiness recalculation error (non-fatal):", readinessErr);
+        console.error("[development/analyze] Readiness recalculation error (non-fatal):", readinessErr);
       }
       // Insert speech metrics
       try {
@@ -390,7 +390,7 @@ For context: ${drillType === "Investor Pitch" ? "This is a pitch context — str
           ]
         );
       } catch (metricsErr) {
-        console.error("[orate/analyze] Metrics insert error:", metricsErr);
+        console.error("[development/analyze] Metrics insert error:", metricsErr);
       }
 
       // ─── Upsert public_speaking_progress (aggregate tracking) ─────────────
@@ -505,14 +505,14 @@ For context: ${drillType === "Investor Pitch" ? "This is a pitch context — str
             fillerTrend, scoreTrend
           ]
         ).catch((progressErr: unknown) => {
-          console.warn("[orate/analyze] Progress upsert failed:", progressErr);
+          console.warn("[development/analyze] Progress upsert failed:", progressErr);
         });
       } catch (progressErr) {
-        console.warn("[orate/analyze] Progress upsert failed:", progressErr);
+        console.warn("[development/analyze] Progress upsert failed:", progressErr);
       }
     }
   } catch (dbErr) {
-    console.error("[orate/analyze] DB error:", dbErr);
+    console.error("[development/analyze] DB error:", dbErr);
   }
 
   // ─── Log service-level activity (non-blocking) ────────────────────────────

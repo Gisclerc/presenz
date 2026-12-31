@@ -85,7 +85,7 @@
   background: #0d3b99;
 }
 
-/* ─── Orate mic waveform bar animation ──────────────────── */
+/* ─── Development mic waveform bar animation ────────────── */
 @keyframes waveBar {
   0% { transform: scaleY(0.2); opacity: 0.5; }
   100% { transform: scaleY(1); opacity: 1; }

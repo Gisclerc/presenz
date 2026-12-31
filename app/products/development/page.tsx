@@ -29,7 +29,7 @@ const audiences = [
   { title: "Leadership Roles", sub: "Clubs, events, student orgs" },
 ];
 
-export default function OratePage() {
+export default function DevelopmentProductPage() {
   return (
     <main className="relative overflow-hidden">
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(26,110,255,0.45)_0%,transparent_60%)] pointer-events-none" />

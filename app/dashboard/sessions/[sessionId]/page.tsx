@@ -55,9 +55,9 @@ function parseJsonSafe<T>(value: unknown, fallback: T): T {
 
 function getModuleLabel(module: string): string {
   const labels: Record<string, string> = {
-    landit: "Recruitment",
-    orate: "Development",
-    c3st: "Learning",
+    recruitment: "Recruitment",
+    development: "Development",
+    learning: "Learning",
   };
   return labels[module] || module;
 }

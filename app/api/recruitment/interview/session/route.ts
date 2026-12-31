@@ -2,8 +2,8 @@
  * Presenz — Interview Session API
  * Migration 2026-08-09: Replaced Clerk + Supabase with Better-Auth + Drizzle
  *
- * POST  /api/landit/interview/session — creates a presenz_sessions record
- * PATCH /api/landit/interview/session — persists final scores, records & completion
+ * POST  /api/recruitment/interview/session — creates a presenz_sessions record
+ * PATCH /api/recruitment/interview/session — persists final scores, records & completion
  */
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
       .values({
         clerkUserId: userId,
         userProfileId,
-        module: "landit",
+        module: "recruitment",
         sessionType: typeLabel,
         topicOrScenario: topicLabel,
         status: "active",
@@ -167,7 +167,7 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    // Recalculate live Recruitment (landit) and overall Readiness score when completed or scored
+    // Recalculate live Recruitment and overall Readiness score when completed or scored
     const shouldRecalculate =
       status === "completed" ||
       (typeof overallScore === "number" &&
@@ -180,7 +180,7 @@ export async function PATCH(req: NextRequest) {
           `SELECT AVG(overall_score)::float AS avg_score
            FROM presenz_sessions
            WHERE clerk_user_id = $1
-             AND module = 'landit'
+             AND module = 'recruitment'
              AND overall_score IS NOT NULL`,
           [userId]
         );
@@ -189,7 +189,7 @@ export async function PATCH(req: NextRequest) {
         const hasAvg = typeof rawAvg === "number" && Number.isFinite(rawAvg);
 
         const profileResult = await pool.query(
-          `SELECT landit_score, orate_score, c3st_score
+          `SELECT recruitment_score, development_score, learning_score
            FROM presenz_user_profiles
            WHERE clerk_user_id = $1
            LIMIT 1`,
@@ -198,33 +198,33 @@ export async function PATCH(req: NextRequest) {
 
         if (profileResult.rows.length > 0) {
           const prof = profileResult.rows[0];
-          const prevLandit = parseFloat(prof.landit_score ?? "0") || 0;
-          const newLandit = hasAvg
+          const prevRecruitment = parseFloat(prof.recruitment_score ?? "0") || 0;
+          const newRecruitment = hasAvg
             ? Math.round(rawAvg * 100) / 100
-            : prevLandit;
-          const orateScore = parseFloat(prof.orate_score ?? "0") || 0;
-          const c3stScore = parseFloat(prof.c3st_score ?? "0") || 0;
+            : prevRecruitment;
+          const developmentScore = parseFloat(prof.development_score ?? "0") || 0;
+          const learningScore = parseFloat(prof.learning_score ?? "0") || 0;
           const readinessScore =
             Math.round(
-              (newLandit * 0.4 + orateScore * 0.35 + c3stScore * 0.25) * 100
+              (newRecruitment * 0.4 + developmentScore * 0.35 + learningScore * 0.25) * 100
             ) / 100;
-          const delta = Math.round((newLandit - prevLandit) * 100) / 100;
+          const delta = Math.round((newRecruitment - prevRecruitment) * 100) / 100;
 
           await pool.query(
             `UPDATE presenz_user_profiles
-             SET landit_score = $1,
+             SET recruitment_score = $1,
                  readiness_score = $2,
                  last_active_at = now(),
                  updated_at = now()
              WHERE clerk_user_id = $3`,
-            [newLandit.toFixed(2), readinessScore.toFixed(2), userId]
+            [newRecruitment.toFixed(2), readinessScore.toFixed(2), userId]
           );
 
           await pool.query(
             `INSERT INTO presenz_readiness_history
                (clerk_user_id, module, score, delta, trigger_session_id, recorded_at)
-             VALUES ($1, 'landit', $2, $3, $4, now())`,
-            [userId, newLandit.toFixed(2), delta.toFixed(2), sessionId]
+             VALUES ($1, 'recruitment', $2, $3, $4, now())`,
+            [userId, newRecruitment.toFixed(2), delta.toFixed(2), sessionId]
           );
         }
       } catch (readinessErr) {

@@ -9,29 +9,29 @@
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-export interface LandItIntakeData {
-  landit_industry?: string;
-  landit_target_role?: string;
-  landit_experience?: string;
-  landit_practice_areas?: string[];
-  landit_challenge?: string;
+export interface RecruitmentIntakeData {
+  recruitment_industry?: string;
+  recruitment_target_role?: string;
+  recruitment_experience?: string;
+  recruitment_practice_areas?: string[];
+  recruitment_challenge?: string;
 }
 
-export interface OrateIntakeData {
-  orate_context?: string;
-  orate_audience?: string;
-  orate_weaknesses?: string[];
-  orate_session_goal?: string;
+export interface DevelopmentIntakeData {
+  development_context?: string;
+  development_audience?: string;
+  development_weaknesses?: string[];
+  development_session_goal?: string;
 }
 
-export interface C3STIntakeData {
-  c3st_industry?: string;
-  c3st_role?: string;
-  c3st_pressure_level?: string;
-  c3st_scenario_goals?: string[];
+export interface LearningIntakeData {
+  learning_industry?: string;
+  learning_role?: string;
+  learning_pressure_level?: string;
+  learning_scenario_goals?: string[];
 }
 
-export type IntakeData = LandItIntakeData | OrateIntakeData | C3STIntakeData;
+export type IntakeData = RecruitmentIntakeData | DevelopmentIntakeData | LearningIntakeData;
 
 // ─── Experience label map ─────────────────────────────────────────────────────
 
@@ -138,22 +138,22 @@ export function getPressureCalibration(
 
 // ─── Recruitment context builder ──────────────────────────────────────────────
 
-export function buildLandItContext(data: LandItIntakeData): string {
+export function buildRecruitmentContext(data: RecruitmentIntakeData): string {
   const lines: string[] = [];
 
-  if (data.landit_industry) lines.push(`- Industry: ${data.landit_industry}`);
-  if (data.landit_target_role) lines.push(`- Target Role: ${data.landit_target_role}`);
-  if (data.landit_experience) {
-    lines.push(`- Experience Level: ${EXPERIENCE_LABELS[data.landit_experience] ?? data.landit_experience}`);
+  if (data.recruitment_industry) lines.push(`- Industry: ${data.recruitment_industry}`);
+  if (data.recruitment_target_role) lines.push(`- Target Role: ${data.recruitment_target_role}`);
+  if (data.recruitment_experience) {
+    lines.push(`- Experience Level: ${EXPERIENCE_LABELS[data.recruitment_experience] ?? data.recruitment_experience}`);
   }
-  if (data.landit_practice_areas?.length) {
-    const areas = data.landit_practice_areas
+  if (data.recruitment_practice_areas?.length) {
+    const areas = data.recruitment_practice_areas
       .map((a) => a.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()))
       .join(", ");
     lines.push(`- Practicing Today: ${areas}`);
   }
-  if (data.landit_challenge) {
-    lines.push(`- Self-Reported Challenge: "${data.landit_challenge}"`);
+  if (data.recruitment_challenge) {
+    lines.push(`- Self-Reported Challenge: "${data.recruitment_challenge}"`);
   }
 
   if (lines.length === 0) return "";
@@ -169,25 +169,25 @@ Prioritize addressing their stated challenge when giving feedback.
 
 // ─── Development context builder ──────────────────────────────────────────────
 
-export function buildOrateContext(data: OrateIntakeData): string {
+export function buildDevelopmentContext(data: DevelopmentIntakeData): string {
   const lines: string[] = [];
 
-  if (data.orate_context) {
-    const ctx = data.orate_context.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  if (data.development_context) {
+    const ctx = data.development_context.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
     lines.push(`- Speaking Context: ${ctx}`);
   }
-  if (data.orate_audience) {
-    const aud = data.orate_audience.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  if (data.development_audience) {
+    const aud = data.development_audience.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
     lines.push(`- Typical Audience: ${aud}`);
   }
-  if (data.orate_weaknesses?.length) {
-    const weaknesses = data.orate_weaknesses
+  if (data.development_weaknesses?.length) {
+    const weaknesses = data.development_weaknesses
       .map((w) => w.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()))
       .join(", ");
     lines.push(`- Self-Reported Weaknesses: ${weaknesses}`);
   }
-  if (data.orate_session_goal) {
-    lines.push(`- Session Goal: "${data.orate_session_goal}"`);
+  if (data.development_session_goal) {
+    lines.push(`- Session Goal: "${data.development_session_goal}"`);
   }
 
   if (lines.length === 0) return "";
@@ -201,22 +201,22 @@ Frame recommendations for their specific audience type.
 `;
 }
 
-// ─── C3ST context builder ─────────────────────────────────────────────────────
+// ─── Learning context builder ─────────────────────────────────────────────────
 
-export function buildC3STContext(data: C3STIntakeData): string {
+export function buildLearningContext(data: LearningIntakeData): string {
   const lines: string[] = [];
 
-  if (data.c3st_industry) lines.push(`- Industry: ${data.c3st_industry}`);
-  if (data.c3st_role) lines.push(`- Role: ${data.c3st_role}`);
-  if (data.c3st_pressure_level) {
-    const normalized = normalizePressureLevel(data.c3st_pressure_level);
+  if (data.learning_industry) lines.push(`- Industry: ${data.learning_industry}`);
+  if (data.learning_role) lines.push(`- Role: ${data.learning_role}`);
+  if (data.learning_pressure_level) {
+    const normalized = normalizePressureLevel(data.learning_pressure_level);
     const label = normalized
       ? PRESSURE_LABELS[normalized]
-      : data.c3st_pressure_level;
+      : data.learning_pressure_level;
     lines.push(`- Pressure Preference: ${label}`);
   }
-  if (data.c3st_scenario_goals?.length) {
-    const goals = data.c3st_scenario_goals
+  if (data.learning_scenario_goals?.length) {
+    const goals = data.learning_scenario_goals
       .map((g) => g.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()))
       .join(", ");
     lines.push(`- Training Goals: ${goals}`);

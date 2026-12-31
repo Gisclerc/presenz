@@ -313,7 +313,7 @@ function LearningSessionContent() {
     const hydrateIntake = async () => {
       let localParsed: Record<string, unknown> | null = null;
       try {
-        const raw = localStorage.getItem("presenz_intake_c3st");
+        const raw = localStorage.getItem("presenz_intake_learning");
         if (raw) {
           localParsed = JSON.parse(raw) as Record<string, unknown>;
         }
@@ -323,14 +323,14 @@ function LearningSessionContent() {
 
       if (userId) {
         try {
-          const res = await fetch("/api/user/module-preferences?module=c3st");
+          const res = await fetch("/api/user/module-preferences?module=learning");
           if (res.ok && !cancelled) {
             const data = await res.json();
             if (data?.preferences && typeof data.preferences === "object") {
               const dbPrefs = data.preferences as Record<string, unknown>;
               setIntakeContext(dbPrefs);
               try {
-                localStorage.setItem("presenz_intake_c3st", JSON.stringify(dbPrefs));
+                localStorage.setItem("presenz_intake_learning", JSON.stringify(dbPrefs));
               } catch {
                 // Ignore storage quota errors
               }
@@ -356,16 +356,16 @@ function LearningSessionContent() {
   }, [isLoaded, userId]);
 
   const savedRole =
-    typeof intakeContext?.c3st_role === "string"
-      ? intakeContext.c3st_role.trim()
+    typeof intakeContext?.learning_role === "string"
+      ? intakeContext.learning_role.trim()
       : "";
   const savedIndustry =
-    typeof intakeContext?.c3st_industry === "string"
-      ? intakeContext.c3st_industry.trim()
+    typeof intakeContext?.learning_industry === "string"
+      ? intakeContext.learning_industry.trim()
       : "";
   const savedPressure = normalizePressureLevel(
-    typeof intakeContext?.c3st_pressure_level === "string"
-      ? intakeContext.c3st_pressure_level
+    typeof intakeContext?.learning_pressure_level === "string"
+      ? intakeContext.learning_pressure_level
       : null
   );
   const shouldTailor =
@@ -408,11 +408,11 @@ function LearningSessionContent() {
     useState<NonverbalAnalysisResult | null>(null);
   const [nonverbalLoading, setNonverbalLoading] = useState(false);
   const [playbackRefreshKey, setPlaybackRefreshKey] = useState(0);
-  const localPlaybackIdRef = useRef<string>(`c3st-local-${Date.now()}`);
+  const localPlaybackIdRef = useRef<string>(`learning-local-${Date.now()}`);
 
   const visual = useVisualPresence({
     cameraOptIn,
-    module: "c3st",
+    module: "learning",
     recordAudioWhenCameraOff: true,
   });
 
@@ -536,7 +536,7 @@ function LearningSessionContent() {
     setPreviewLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/c3st/session", {
+      const res = await fetch("/api/learning/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -609,7 +609,7 @@ function LearningSessionContent() {
     let cancelled = false;
     const checkResumeSession = async () => {
       try {
-        const res = await fetch("/api/c3st/session", {
+        const res = await fetch("/api/learning/session", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "check" }),
@@ -724,7 +724,7 @@ function LearningSessionContent() {
     const staleId = pendingResume.id;
     setPendingResume(null);
     try {
-      await fetch("/api/c3st/session", {
+      await fetch("/api/learning/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "abandon", sessionId: staleId }),
@@ -760,7 +760,7 @@ function LearningSessionContent() {
     if (pendingResume) {
       const staleId = pendingResume.id;
       setPendingResume(null);
-      fetch("/api/c3st/session", {
+      fetch("/api/learning/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "abandon", sessionId: staleId }),
@@ -784,7 +784,7 @@ function LearningSessionContent() {
       // AudioContext not available or already initialized
     }
     try {
-      const res = await fetch("/api/c3st/session", {
+      const res = await fetch("/api/learning/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -866,7 +866,7 @@ function LearningSessionContent() {
     setConversation(updatedConversation);
 
     try {
-      const res = await fetch("/api/c3st/session", {
+      const res = await fetch("/api/learning/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -917,7 +917,7 @@ function LearningSessionContent() {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              module: "c3st",
+              module: "learning",
               sessionId,
               topicOrRole: `${activeTitle || scenario.title} (${characterName || scenario.characterName})`,
               transcript: userTranscript,
@@ -937,7 +937,7 @@ function LearningSessionContent() {
         }
       } else if (sessionId) {
         // Autosave: fire-and-forget update to DB for active sessions (including turnScores)
-        fetch("/api/c3st/session", {
+        fetch("/api/learning/session", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -972,14 +972,14 @@ function LearningSessionContent() {
     mic.clearTranscript();
     visual.cleanup();
     visual.resetAccumulated();
-    localPlaybackIdRef.current = `c3st-local-${Date.now()}`;
+    localPlaybackIdRef.current = `learning-local-${Date.now()}`;
     setNonverbalAnalysis(null);
     setNonverbalLoading(false);
     // Stop Resonance™ audio and any browser fallback
     stopCurrentAudio();
     // Only mark session as abandoned if it is NOT already completed
     if (sessionId && phase !== "complete") {
-      fetch("/api/c3st/session", {
+      fetch("/api/learning/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1008,7 +1008,7 @@ function LearningSessionContent() {
     stopCurrentAudio();
     if (sessionId && phase === "simulation") {
       try {
-        await fetch("/api/c3st/session", {
+        await fetch("/api/learning/session", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -1034,7 +1034,7 @@ function LearningSessionContent() {
     stopCurrentAudio();
     if (sessionId && phase !== "complete") {
       try {
-        await fetch("/api/c3st/session", {
+        await fetch("/api/learning/session", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -1849,7 +1849,7 @@ function LearningSessionContent() {
   );
 }
 
-export default function C3STSessionPage() {
+export default function LearningSessionPage() {
   return (
     <Suspense
       fallback={

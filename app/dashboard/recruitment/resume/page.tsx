@@ -57,7 +57,7 @@ export default function ResumeUploadPage() {
     if (!isLoaded || !userId) return;
     let cancelled = false;
 
-    fetch("/api/landit/resume")
+    fetch("/api/recruitment/resume")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (cancelled || !data?.analysis) return;
@@ -147,7 +147,7 @@ export default function ResumeUploadPage() {
       setUploading(false);
       setAnalyzing(true);
 
-      const res = await fetch("/api/landit/resume", { method: "POST", body: formData });
+      const res = await fetch("/api/recruitment/resume", { method: "POST", body: formData });
       const data = await res.json();
 
       if (!res.ok) throw new Error(data.error || "Upload failed");

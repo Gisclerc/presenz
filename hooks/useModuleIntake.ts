@@ -21,31 +21,31 @@ import { useSession } from "@/lib/auth-client";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-export type Module = "landit" | "orate" | "c3st";
+export type Module = "recruitment" | "development" | "learning";
 
-export interface LandItFormData {
-  landit_industry: string;
-  landit_target_role: string;
-  landit_experience: string;
-  landit_practice_areas: string[];
-  landit_challenge: string;
+export interface RecruitmentFormData {
+  recruitment_industry: string;
+  recruitment_target_role: string;
+  recruitment_experience: string;
+  recruitment_practice_areas: string[];
+  recruitment_challenge: string;
 }
 
-export interface OrateFormData {
-  orate_context: string;
-  orate_audience: string;
-  orate_weaknesses: string[];
-  orate_session_goal: string;
+export interface DevelopmentFormData {
+  development_context: string;
+  development_audience: string;
+  development_weaknesses: string[];
+  development_session_goal: string;
 }
 
-export interface C3STFormData {
-  c3st_industry: string;
-  c3st_role: string;
-  c3st_pressure_level: string;
-  c3st_scenario_goals: string[];
+export interface LearningFormData {
+  learning_industry: string;
+  learning_role: string;
+  learning_pressure_level: string;
+  learning_scenario_goals: string[];
 }
 
-export type IntakeFormData = LandItFormData | OrateFormData | C3STFormData;
+export type IntakeFormData = RecruitmentFormData | DevelopmentFormData | LearningFormData;
 
 export interface UseModuleIntakeReturn {
   showIntakeModal: boolean;

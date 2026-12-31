@@ -20,9 +20,9 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { href: "/dashboard", label: "Overview", exact: true },
-  { href: "/dashboard/recruitment", label: "Recruitment", color: "#1A6EFF", moduleId: "landit" },
-  { href: "/dashboard/development", label: "Development", color: "#C8C8C8", moduleId: "orate" },
-  { href: "/dashboard/learning", label: "Learning", color: "#22C55E", moduleId: "c3st" },
+  { href: "/dashboard/recruitment", label: "Recruitment", color: "#1A6EFF", moduleId: "recruitment" },
+  { href: "/dashboard/development", label: "Development", color: "#C8C8C8", moduleId: "development" },
+  { href: "/dashboard/learning", label: "Learning", color: "#22C55E", moduleId: "learning" },
   { href: "/dashboard/profile", label: "My Profile", color: "#F59E0B", exact: true },
   { href: "/dashboard/settings", label: "Settings", color: "#C8C8C8", exact: true },
 ];

@@ -6,7 +6,7 @@ import { useState } from "react";
 
 const apps = [
   {
-    id: "landit",
+    id: "recruitment",
     name: "Recruitment",
     tagline: "LAND",
     description:
@@ -16,7 +16,7 @@ const apps = [
     features: ["Mock interviews & presence cues", "Resume analysis", "Job strategy"],
   },
   {
-    id: "orate",
+    id: "development",
     name: "Development",
     tagline: "SPEAK",
     description:
@@ -26,7 +26,7 @@ const apps = [
     features: ["Paraverbal tone & pacing", "Body language & eye contact", "Filler word detection"],
   },
   {
-    id: "c3st",
+    id: "learning",
     name: "Learning",
     tagline: "PERFORM",
     description:

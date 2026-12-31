@@ -14,7 +14,7 @@ import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
-type Module = "landit" | "orate" | "c3st";
+type Module = "recruitment" | "development" | "learning";
 
 function getPgErrorCode(err: unknown): string | undefined {
   if (!err || typeof err !== "object") return undefined;
@@ -32,19 +32,19 @@ async function ensureModulePreferencesTable(): Promise<void> {
       module text NOT NULL,
       intake_skipped boolean NOT NULL DEFAULT false,
       intake_completed_at timestamptz,
-      landit_industry text,
-      landit_target_role text,
-      landit_experience text,
-      landit_practice_areas text[],
-      landit_challenge text,
-      orate_context text,
-      orate_audience text,
-      orate_weaknesses text[],
-      orate_session_goal text,
-      c3st_industry text,
-      c3st_role text,
-      c3st_pressure_level text,
-      c3st_scenario_goals text[],
+      recruitment_industry text,
+      recruitment_target_role text,
+      recruitment_experience text,
+      recruitment_practice_areas text[],
+      recruitment_challenge text,
+      development_context text,
+      development_audience text,
+      development_weaknesses text[],
+      development_session_goal text,
+      learning_industry text,
+      learning_role text,
+      learning_pressure_level text,
+      learning_scenario_goals text[],
       created_at timestamptz NOT NULL DEFAULT now(),
       updated_at timestamptz NOT NULL DEFAULT now(),
       UNIQUE (user_profile_id, module)
@@ -71,9 +71,9 @@ export async function GET(req: NextRequest) {
     }
 
     const targetModule = req.nextUrl.searchParams.get("module") as Module | null;
-    if (!targetModule || !["landit", "orate", "c3st"].includes(targetModule)) {
+    if (!targetModule || !["recruitment", "development", "learning"].includes(targetModule)) {
       return NextResponse.json(
-        { error: "Invalid module. Expected: landit | orate | c3st" },
+        { error: "Invalid module. Expected: recruitment | development | learning" },
         { status: 400 }
       );
     }
@@ -124,9 +124,9 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { module: targetModule, intake_skipped, ...fields } = body;
 
-    if (!targetModule || !["landit", "orate", "c3st"].includes(targetModule)) {
+    if (!targetModule || !["recruitment", "development", "learning"].includes(targetModule)) {
       return NextResponse.json(
-        { error: "Invalid module. Expected: landit | orate | c3st" },
+        { error: "Invalid module. Expected: recruitment | development | learning" },
         { status: 400 }
       );
     }
@@ -155,22 +155,22 @@ export async function POST(req: NextRequest) {
       upsertData.intake_completed_at = new Date().toISOString();
     }
 
-    if (targetModule === "landit") {
-      if (fields.landit_industry !== undefined) upsertData.landit_industry = fields.landit_industry;
-      if (fields.landit_target_role !== undefined) upsertData.landit_target_role = fields.landit_target_role;
-      if (fields.landit_experience !== undefined) upsertData.landit_experience = fields.landit_experience;
-      if (fields.landit_practice_areas !== undefined) upsertData.landit_practice_areas = fields.landit_practice_areas;
-      if (fields.landit_challenge !== undefined) upsertData.landit_challenge = fields.landit_challenge;
-    } else if (targetModule === "orate") {
-      if (fields.orate_context !== undefined) upsertData.orate_context = fields.orate_context;
-      if (fields.orate_audience !== undefined) upsertData.orate_audience = fields.orate_audience;
-      if (fields.orate_weaknesses !== undefined) upsertData.orate_weaknesses = fields.orate_weaknesses;
-      if (fields.orate_session_goal !== undefined) upsertData.orate_session_goal = fields.orate_session_goal;
-    } else if (targetModule === "c3st") {
-      if (fields.c3st_industry !== undefined) upsertData.c3st_industry = fields.c3st_industry;
-      if (fields.c3st_role !== undefined) upsertData.c3st_role = fields.c3st_role;
-      if (fields.c3st_pressure_level !== undefined) upsertData.c3st_pressure_level = fields.c3st_pressure_level;
-      if (fields.c3st_scenario_goals !== undefined) upsertData.c3st_scenario_goals = fields.c3st_scenario_goals;
+    if (targetModule === "recruitment") {
+      if (fields.recruitment_industry !== undefined) upsertData.recruitment_industry = fields.recruitment_industry;
+      if (fields.recruitment_target_role !== undefined) upsertData.recruitment_target_role = fields.recruitment_target_role;
+      if (fields.recruitment_experience !== undefined) upsertData.recruitment_experience = fields.recruitment_experience;
+      if (fields.recruitment_practice_areas !== undefined) upsertData.recruitment_practice_areas = fields.recruitment_practice_areas;
+      if (fields.recruitment_challenge !== undefined) upsertData.recruitment_challenge = fields.recruitment_challenge;
+    } else if (targetModule === "development") {
+      if (fields.development_context !== undefined) upsertData.development_context = fields.development_context;
+      if (fields.development_audience !== undefined) upsertData.development_audience = fields.development_audience;
+      if (fields.development_weaknesses !== undefined) upsertData.development_weaknesses = fields.development_weaknesses;
+      if (fields.development_session_goal !== undefined) upsertData.development_session_goal = fields.development_session_goal;
+    } else if (targetModule === "learning") {
+      if (fields.learning_industry !== undefined) upsertData.learning_industry = fields.learning_industry;
+      if (fields.learning_role !== undefined) upsertData.learning_role = fields.learning_role;
+      if (fields.learning_pressure_level !== undefined) upsertData.learning_pressure_level = fields.learning_pressure_level;
+      if (fields.learning_scenario_goals !== undefined) upsertData.learning_scenario_goals = fields.learning_scenario_goals;
     }
 
     const cols = Object.keys(upsertData);

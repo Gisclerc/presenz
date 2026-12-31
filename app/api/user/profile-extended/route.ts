@@ -12,7 +12,7 @@ import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
 const VALID_YEARS_EXP = new Set(["0-1", "1-3", "3-5", "5-10", "10+", ""]);
-const VALID_MODULES = new Set(["landit", "orate", "c3st"]);
+const VALID_MODULES = new Set(["recruitment", "development", "learning"]);
 
 let columnsReadyPromise: Promise<void> | null = null;
 

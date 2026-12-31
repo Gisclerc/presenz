@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 // Types
 // ─────────────────────────────────────────────────────────────────────────────
 
-interface OratSession {
+interface DevelopmentSession {
   id: string;
   created_at: string;
   overall_score: number | null;
@@ -87,9 +87,9 @@ function toFiniteScore(val: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function trendIcon(sessions: OratSession[]) {
+function trendIcon(sessions: DevelopmentSession[]) {
   const scored = sessions.filter(
-    (s): s is OratSession & { overall_score: number } =>
+    (s): s is DevelopmentSession & { overall_score: number } =>
       typeof s.overall_score === "number" && Number.isFinite(s.overall_score)
   );
   if (scored.length < 3) return null;
@@ -112,7 +112,7 @@ function trendIcon(sessions: OratSession[]) {
 // We'll render all the data server-side and pass it down.
 // The expand/collapse behavior is done via a details/summary HTML element.
 
-function SessionRow({ session, index }: { session: OratSession; index: number }) {
+function SessionRow({ session, index }: { session: DevelopmentSession; index: number }) {
   const score = session.overall_score ?? null;
   const drillType = session.metadata?.drill_type ?? "Practice Session";
   const topic = session.metadata?.topic;
@@ -277,20 +277,20 @@ function SessionRow({ session, index }: { session: OratSession; index: number })
 // Page
 // ─────────────────────────────────────────────────────────────────────────────
 
-export default async function OrateHistoryPage() {
+export default async function DevelopmentHistoryPage() {
   const session = await auth.api.getSession({ headers: await headers() });
   const userId = session?.user?.id;
   if (!userId) redirect("/sign-in");
 
   // Fetch sessions
-  let sessions: OratSession[] = [];
+  let sessions: DevelopmentSession[] = [];
   let dbError = false;
 
   try {
     const result = await pool.query(
       `SELECT id, created_at, overall_score, duration_seconds, subscores, ai_feedback, metadata
        FROM presenz_sessions
-       WHERE clerk_user_id = $1 AND module = 'orate' AND status = 'completed'
+       WHERE clerk_user_id = $1 AND module = 'development' AND status = 'completed'
        ORDER BY created_at DESC LIMIT 50`,
       [userId]
     );
@@ -312,17 +312,17 @@ export default async function OrateHistoryPage() {
             : null,
         duration_seconds:
           parsedDuration !== null ? Math.round(parsedDuration) : null,
-      } as OratSession;
+      } as DevelopmentSession;
     });
   } catch (err) {
-    console.error("[orate/history] Unexpected error:", err);
+    console.error("[development/history] Unexpected error:", err);
     dbError = true;
   }
 
   // ─── Aggregate stats (strictly numeric — zero string concat / NaN) ────────
   const totalSessions = sessions.length;
   const scoredSessions = sessions.filter(
-    (s): s is OratSession & { overall_score: number } =>
+    (s): s is DevelopmentSession & { overall_score: number } =>
       typeof s.overall_score === "number" && Number.isFinite(s.overall_score)
   );
   const avgScore =

@@ -12,41 +12,38 @@ export const metadata: Metadata = {
   title: "All Sessions — Presenz",
 };
 
-type ModuleKey = "landit" | "orate" | "c3st";
+type ModuleKey = "recruitment" | "development" | "learning";
 
 const MODULE_PARAM_TO_DB: Record<string, ModuleKey> = {
-  recruitment: "landit",
-  landit: "landit",
-  development: "orate",
-  orate: "orate",
-  learning: "c3st",
-  c3st: "c3st",
+  recruitment: "recruitment",
+  development: "development",
+  learning: "learning",
 };
 
 const FILTER_TABS: { key: ModuleKey | "all"; label: string; href: string }[] = [
   { key: "all", label: "All", href: "/dashboard/sessions" },
-  { key: "landit", label: "Recruitment", href: "/dashboard/sessions?module=recruitment" },
-  { key: "orate", label: "Development", href: "/dashboard/sessions?module=development" },
-  { key: "c3st", label: "Learning", href: "/dashboard/sessions?module=learning" },
+  { key: "recruitment", label: "Recruitment", href: "/dashboard/sessions?module=recruitment" },
+  { key: "development", label: "Development", href: "/dashboard/sessions?module=development" },
+  { key: "learning", label: "Learning", href: "/dashboard/sessions?module=learning" },
 ];
 
 const MODULE_STYLES: Record<
   string,
   { label: string; bg: string; text: string; border: string }
 > = {
-  landit: {
+  recruitment: {
     label: "Recruitment",
     bg: "bg-signal/10",
     text: "text-signal",
     border: "border-signal/20",
   },
-  orate: {
+  development: {
     label: "Development",
     bg: "bg-edge/10",
     text: "text-edge",
     border: "border-edge/20",
   },
-  c3st: {
+  learning: {
     label: "Learning",
     bg: "bg-cleared/10",
     text: "text-cleared",
@@ -79,10 +76,10 @@ function formatSessionDate(dateValue: Date | string): string {
 }
 
 function getEmptyStateCta(filter: ModuleKey | null): { label: string; href: string } {
-  if (filter === "orate") {
+  if (filter === "development") {
     return { label: "Start a Development Practice", href: "/dashboard/development/session" };
   }
-  if (filter === "c3st") {
+  if (filter === "learning") {
     return { label: "Start a Learning Simulation", href: "/dashboard/learning" };
   }
   return { label: "Start a Mock Interview", href: "/dashboard/recruitment/interview" };
@@ -239,7 +236,7 @@ export default async function AllSessionsPage({
       {!loadError && sessions.length > 0 && (
         <div className="space-y-3">
           {sessions.map((item) => {
-            const modStyle = MODULE_STYLES[item.module] ?? MODULE_STYLES.landit;
+            const modStyle = MODULE_STYLES[item.module] ?? MODULE_STYLES.recruitment;
             const statusColor = getStatusBadgeColor(item.status);
             const turnText = `${item.turnCount} ${item.turnCount === 1 ? "turn" : "turns"}`;
 

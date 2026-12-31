@@ -10,9 +10,9 @@
 
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
-import LandItIntakeForm from "./LandItIntakeForm";
-import OrateIntakeForm from "./OrateIntakeForm";
-import C3STIntakeForm from "./C3STIntakeForm";
+import RecruitmentIntakeForm from "./RecruitmentIntakeForm";
+import DevelopmentIntakeForm from "./DevelopmentIntakeForm";
+import LearningIntakeForm from "./LearningIntakeForm";
 import type { Module, IntakeFormData } from "@/hooks/useModuleIntake";
 
 interface IntakeModalProps {
@@ -44,9 +44,9 @@ export default function IntakeModal({
       role="dialog"
       aria-modal="true"
       aria-label={`${
-        module === "c3st"
+        module === "learning"
           ? "Learning"
-          : module === "landit"
+          : module === "recruitment"
           ? "Recruitment"
           : "Development"
       } intake form`}
@@ -75,22 +75,22 @@ export default function IntakeModal({
 
         {/* Form content */}
         <div className="p-6 sm:p-8 max-h-[90vh] overflow-y-auto">
-          {module === "landit" && (
-            <LandItIntakeForm
+          {module === "recruitment" && (
+            <RecruitmentIntakeForm
               prefillData={prefillData}
               onSubmit={onComplete}
               onSkip={onSkip}
             />
           )}
-          {module === "orate" && (
-            <OrateIntakeForm
+          {module === "development" && (
+            <DevelopmentIntakeForm
               prefillData={prefillData}
               onSubmit={onComplete}
               onSkip={onSkip}
             />
           )}
-          {module === "c3st" && (
-            <C3STIntakeForm
+          {module === "learning" && (
+            <LearningIntakeForm
               prefillData={prefillData}
               onSubmit={onComplete}
               onSkip={onSkip}

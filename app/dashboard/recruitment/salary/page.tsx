@@ -77,7 +77,7 @@ export default function SalaryResearchPage() {
     setSalaryData(null);
 
     try {
-      const res = await fetch("/api/landit/salary-research", {
+      const res = await fetch("/api/recruitment/salary-research", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ jobTitle, city, experienceLevel }),

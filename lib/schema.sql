@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS presenz_user_profiles (
   full_name TEXT,
   role TEXT CHECK (role IN ('student', 'professional', 'other')),
   primary_goal TEXT CHECK (primary_goal IN ('get_hired', 'improve_speaking', 'perform_under_pressure', 'all_three')),
-  active_modules TEXT[] DEFAULT ARRAY['landit', 'orate', 'c3st'],
+  active_modules TEXT[] DEFAULT ARRAY['recruitment', 'development', 'learning'],
   readiness_score NUMERIC(5,2) DEFAULT 0,
   onboarding_complete BOOLEAN DEFAULT false,
   plan_tier TEXT DEFAULT 'free' CHECK (plan_tier IN ('free', 'student', 'pro', 'enterprise')),

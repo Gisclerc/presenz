@@ -1,13 +1,13 @@
 "use client";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// components/intake/C3STIntakeForm.tsx — C3ST Module Intake
+// components/intake/LearningIntakeForm.tsx — Learning Module Intake
 // Sprint: Intake Forms — 2026-08-02
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useState } from "react";
 import { ArrowRight, ChevronDown } from "lucide-react";
-import type { C3STFormData } from "@/hooks/useModuleIntake";
+import type { LearningFormData } from "@/hooks/useModuleIntake";
 
 // ─── Data ─────────────────────────────────────────────────────────────────────
 
@@ -74,22 +74,22 @@ const SCENARIO_GOALS = [
 
 interface Props {
   prefillData?: Record<string, unknown> | null;
-  onSubmit: (data: C3STFormData) => Promise<void>;
+  onSubmit: (data: LearningFormData) => Promise<void>;
   onSkip: () => void;
 }
 
-export default function C3STIntakeForm({ prefillData, onSubmit, onSkip }: Props) {
+export default function LearningIntakeForm({ prefillData, onSubmit, onSkip }: Props) {
   const prefilledIndustry =
-    typeof prefillData?.c3st_industry === "string"
-      ? prefillData.c3st_industry.trim()
+    typeof prefillData?.learning_industry === "string"
+      ? prefillData.learning_industry.trim()
       : "";
   const prefilledRole =
-    typeof prefillData?.c3st_role === "string"
-      ? prefillData.c3st_role.trim()
+    typeof prefillData?.learning_role === "string"
+      ? prefillData.learning_role.trim()
       : "";
   const prefilledPressure =
-    typeof prefillData?.c3st_pressure_level === "string"
-      ? prefillData.c3st_pressure_level.trim()
+    typeof prefillData?.learning_pressure_level === "string"
+      ? prefillData.learning_pressure_level.trim()
       : "";
   const isCustomPrefill =
     prefilledIndustry.length > 0 && !INDUSTRIES.includes(prefilledIndustry);
@@ -104,13 +104,13 @@ export default function C3STIntakeForm({ prefillData, onSubmit, onSkip }: Props)
     isCustomPrefill ? prefilledIndustry : ""
   );
   const [role, setRole] = useState<string>(
-    (prefillData?.c3st_role as string) ?? ""
+    (prefillData?.learning_role as string) ?? ""
   );
   const [pressureLevel, setPressureLevel] = useState<string>(
-    (prefillData?.c3st_pressure_level as string) ?? ""
+    (prefillData?.learning_pressure_level as string) ?? ""
   );
   const [scenarioGoals, setScenarioGoals] = useState<string[]>(
-    (prefillData?.c3st_scenario_goals as string[]) ?? []
+    (prefillData?.learning_scenario_goals as string[]) ?? []
   );
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -138,10 +138,10 @@ export default function C3STIntakeForm({ prefillData, onSubmit, onSkip }: Props)
     setSubmitting(true);
     try {
       await onSubmit({
-        c3st_industry: effectiveIndustry,
-        c3st_role: role.trim(),
-        c3st_pressure_level: pressureLevel,
-        c3st_scenario_goals: scenarioGoals,
+        learning_industry: effectiveIndustry,
+        learning_role: role.trim(),
+        learning_pressure_level: pressureLevel,
+        learning_scenario_goals: scenarioGoals,
       });
     } finally {
       setSubmitting(false);
@@ -166,14 +166,14 @@ export default function C3STIntakeForm({ prefillData, onSubmit, onSkip }: Props)
       {/* Industry */}
       <div>
         <label
-          htmlFor="c3st-industry"
+          htmlFor="learning-industry"
           className="block text-edge/80 text-xs font-semibold uppercase tracking-wider mb-2"
         >
           What industry are you in?
         </label>
         <div className="relative">
           <select
-            id="c3st-industry"
+            id="learning-industry"
             value={industry}
             onChange={(e) => setIndustry(e.target.value)}
             className="w-full bg-obsidian/60 border border-edge/20 text-clean rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-cleared/60 transition-colors appearance-none cursor-pointer"
@@ -213,13 +213,13 @@ export default function C3STIntakeForm({ prefillData, onSubmit, onSkip }: Props)
       {/* Role */}
       <div>
         <label
-          htmlFor="c3st-role"
+          htmlFor="learning-role"
           className="block text-edge/80 text-xs font-semibold uppercase tracking-wider mb-2"
         >
           What&apos;s your role?
         </label>
         <input
-          id="c3st-role"
+          id="learning-role"
           type="text"
           placeholder="e.g. Security Officer, Team Lead, Sales Director, Nurse, MBA Student"
           value={role}

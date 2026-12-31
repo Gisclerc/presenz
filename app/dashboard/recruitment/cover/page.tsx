@@ -56,7 +56,7 @@ export default function CoverLetterPage() {
     setCoverLetter("");
 
     try {
-      const res = await fetch("/api/landit/cover-letter", {
+      const res = await fetch("/api/recruitment/cover-letter", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

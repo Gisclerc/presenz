@@ -58,11 +58,11 @@ const tools = [
   },
 ];
 
-export default async function LandItPage() {
+export default async function RecruitmentPage() {
   // No redirect — guests can browse the tool cards
   return (
     <>
-      <IntakeGate module="landit" />
+      <IntakeGate module="recruitment" />
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
       {/* Header */}
       <div className="mb-10">

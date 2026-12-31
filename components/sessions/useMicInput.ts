@@ -2,7 +2,7 @@
 // useMicInput.ts — Universal Mic-to-Text Hook for Presenz
 //
 // Primary:  Browser Web Speech API (instant streaming text where supported)
-// Fallback: Standard MediaRecorder → POST /api/landit/transcribe (Google Gemini)
+// Fallback: Standard MediaRecorder → POST /api/recruitment/transcribe (Google Gemini)
 //           Automatically activates when Web Speech API is unavailable OR fails
 //           with 'network' / 'service-not-allowed' (e.g. Brave, Edge, Firefox,
 //           Safari, or privacy-restricted Chromium networks).
@@ -205,7 +205,7 @@ export function useMicInput(options: UseMicInputOptions = {}): UseMicInput {
         const formData = new FormData();
         formData.append("audio", blob, `interview-answer.${ext}`);
 
-        const res = await fetch("/api/landit/transcribe", {
+        const res = await fetch("/api/recruitment/transcribe", {
           method: "POST",
           body: formData,
         });

@@ -44,7 +44,7 @@ const problems = [
   { problem: "You blanked. It was the dream job.", solution: "Not again." },
 ];
 
-export default function LandItPage() {
+export default function RecruitmentProductPage() {
   return (
     <main className="relative overflow-hidden">
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(26,110,255,0.45)_0%,transparent_60%)] pointer-events-none" />

@@ -397,17 +397,17 @@ export function ModuleFocusGrid({
 interface ReadinessModuleBreakdownProps {
   userId: string;
   initialFocusedModule: ModuleId | null;
-  landitScore: number;
-  orateScore: number;
-  c3stScore: number;
+  recruitmentScore: number;
+  developmentScore: number;
+  learningScore: number;
 }
 
 export function ReadinessModuleBreakdown({
   userId,
   initialFocusedModule,
-  landitScore,
-  orateScore,
-  c3stScore,
+  recruitmentScore,
+  developmentScore,
+  learningScore,
 }: ReadinessModuleBreakdownProps) {
   const [focusedModule, setFocusedModule] = useState<ModuleId | null>(
     initialFocusedModule
@@ -436,20 +436,20 @@ export function ReadinessModuleBreakdown({
     scoreClass: string;
   }> = [
     {
-      id: "landit",
-      score: landitScore,
+      id: "recruitment",
+      score: recruitmentScore,
       label: "Recruitment (40%)",
       scoreClass: "text-signal",
     },
     {
-      id: "orate",
-      score: orateScore,
+      id: "development",
+      score: developmentScore,
       label: "Development (35%)",
       scoreClass: "text-edge",
     },
     {
-      id: "c3st",
-      score: c3stScore,
+      id: "learning",
+      score: learningScore,
       label: "Learning (25%)",
       scoreClass: "text-cleared",
     },

@@ -76,21 +76,21 @@ const individualSteps = [
     subtitle: "All three are included. You can change this anytime.",
     modules: [
       {
-        id: "landit",
+        id: "recruitment",
         name: "Recruitment",
         tagline: "Career Readiness",
         description: "Resume analysis, cover letters, mock interviews, salary negotiation.",
         color: "#1A6EFF",
       },
       {
-        id: "orate",
+        id: "development",
         name: "Development",
         tagline: "Verbal Confidence",
         description: "Filler word detection, pacing analysis, presence coaching.",
         color: "#C8C8C8",
       },
       {
-        id: "c3st",
+        id: "learning",
         name: "Learning",
         tagline: "Performance Simulation",
         description: "High-pressure scenarios, crisis simulations, decision audits.",
@@ -127,7 +127,7 @@ export default function OnboardingPage() {
     full_name: "",
     role: "",
     primary_goal: "",
-    active_modules: ["landit", "orate", "c3st"] as string[],
+    active_modules: ["recruitment", "development", "learning"] as string[],
   });
 
   // Pre-populate name from Better-Auth session then DB profile
@@ -272,7 +272,7 @@ export default function OnboardingPage() {
         if (finalModules.length === 1 && isModuleId(finalModules[0])) {
           persistClientFocusModule(user.id, finalModules[0]);
         } else if (finalGoal === "academic_entrance") {
-          persistClientFocusModule(user.id, "landit");
+          persistClientFocusModule(user.id, "recruitment");
         } else if (startingModule && finalModules.includes(startingModule)) {
           persistClientFocusModule(user.id, startingModule);
         } else {
@@ -314,7 +314,7 @@ export default function OnboardingPage() {
         body: JSON.stringify({
           full_name: enterpriseName,
           onboarding_complete: true,
-          active_modules: ["landit", "orate", "c3st"],
+          active_modules: ["recruitment", "development", "learning"],
         }),
       });
 
@@ -347,20 +347,20 @@ export default function OnboardingPage() {
         // Skip module activation screen and go straight to Academic Institution & Grade Level setup
         await saveIndividualOnboarding({
           primary_goal: "academic_entrance",
-          active_modules: ["landit", "orate", "c3st"],
+          active_modules: ["recruitment", "development", "learning"],
           redirectTo: "/dashboard/recruitment/interview?preset=academic",
         });
         return;
       }
 
       const goalToModules: Record<string, string[]> = {
-        academic_entrance: ["c3st", "landit"],
-        get_hired: ["landit"],
-        improve_speaking: ["orate"],
-        perform_under_pressure: ["c3st"],
-        all_three: ["landit", "orate", "c3st"],
+        academic_entrance: ["learning", "recruitment"],
+        get_hired: ["recruitment"],
+        improve_speaking: ["development"],
+        perform_under_pressure: ["learning"],
+        all_three: ["recruitment", "development", "learning"],
       };
-      const mapped = goalToModules[selectedGoal || ""] || ["landit", "orate", "c3st"];
+      const mapped = goalToModules[selectedGoal || ""] || ["recruitment", "development", "learning"];
       setStartingModule(null);
       setAnswers((prev) => ({
         ...prev,
@@ -668,7 +668,7 @@ export default function OnboardingPage() {
                   if (opt.value === "academic_entrance") {
                     void saveIndividualOnboarding({
                       primary_goal: "academic_entrance",
-                      active_modules: ["landit", "orate", "c3st"],
+                      active_modules: ["recruitment", "development", "learning"],
                       redirectTo: "/dashboard/recruitment/interview?preset=academic",
                     });
                   }

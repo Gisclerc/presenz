@@ -98,12 +98,12 @@ export async function POST() {
       .set({
         role: null,
         primaryGoal: null,
-        activeModules: ["landit", "orate", "c3st"],
+        activeModules: ["recruitment", "development", "learning"],
         onboardingComplete: false,
         readinessScore: "0",
-        landitScore: "0",
-        orateScore: "0",
-        c3stScore: "0",
+        recruitmentScore: "0",
+        developmentScore: "0",
+        learningScore: "0",
         lastActiveAt: null,
         updatedAt: new Date(),
       })

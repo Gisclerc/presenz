@@ -1,13 +1,13 @@
 "use client";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// components/intake/OrateIntakeForm.tsx — Development Module Intake
+// components/intake/DevelopmentIntakeForm.tsx — Development Module Intake
 // Sprint: Intake Forms — 2026-08-02
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useState } from "react";
 import { ArrowRight } from "lucide-react";
-import type { OrateFormData } from "@/hooks/useModuleIntake";
+import type { DevelopmentFormData } from "@/hooks/useModuleIntake";
 
 // ─── Data ─────────────────────────────────────────────────────────────────────
 
@@ -40,22 +40,22 @@ const WEAKNESS_OPTIONS = [
 
 interface Props {
   prefillData?: Record<string, unknown> | null;
-  onSubmit: (data: OrateFormData) => Promise<void>;
+  onSubmit: (data: DevelopmentFormData) => Promise<void>;
   onSkip: () => void;
 }
 
-export default function OrateIntakeForm({ prefillData, onSubmit, onSkip }: Props) {
+export default function DevelopmentIntakeForm({ prefillData, onSubmit, onSkip }: Props) {
   const [speakingContext, setSpeakingContext] = useState<string>(
-    (prefillData?.orate_context as string) ?? ""
+    (prefillData?.development_context as string) ?? ""
   );
   const [audience, setAudience] = useState<string>(
-    (prefillData?.orate_audience as string) ?? ""
+    (prefillData?.development_audience as string) ?? ""
   );
   const [weaknesses, setWeaknesses] = useState<string[]>(
-    (prefillData?.orate_weaknesses as string[]) ?? []
+    (prefillData?.development_weaknesses as string[]) ?? []
   );
   const [sessionGoal, setSessionGoal] = useState<string>(
-    (prefillData?.orate_session_goal as string) ?? ""
+    (prefillData?.development_session_goal as string) ?? ""
   );
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -81,10 +81,10 @@ export default function OrateIntakeForm({ prefillData, onSubmit, onSkip }: Props
     setSubmitting(true);
     try {
       await onSubmit({
-        orate_context: speakingContext,
-        orate_audience: audience,
-        orate_weaknesses: weaknesses,
-        orate_session_goal: sessionGoal.trim(),
+        development_context: speakingContext,
+        development_audience: audience,
+        development_weaknesses: weaknesses,
+        development_session_goal: sessionGoal.trim(),
       });
     } finally {
       setSubmitting(false);

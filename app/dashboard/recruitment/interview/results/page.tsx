@@ -90,7 +90,7 @@ export default function InterviewResultsPage() {
     setSummaryError(null);
 
     try {
-      const response = await fetch("/api/landit/interview", {
+      const response = await fetch("/api/recruitment/interview", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -133,7 +133,7 @@ export default function InterviewResultsPage() {
 
       // Persist summary into presenz_sessions (non-fatal)
       if (data.sessionId) {
-        fetch("/api/landit/interview/session", {
+        fetch("/api/recruitment/interview/session", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -180,7 +180,7 @@ export default function InterviewResultsPage() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        module: "landit",
+        module: "recruitment",
         sessionId: results.sessionId,
         topicOrRole: `${results.jobTitle} (${results.industry})`,
         transcript: combinedTranscript,
@@ -209,7 +209,7 @@ export default function InterviewResultsPage() {
 
         // Also sync via session PATCH for belt-and-suspenders DB persistence
         if (results.sessionId) {
-          fetch("/api/landit/interview/session", {
+          fetch("/api/recruitment/interview/session", {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({

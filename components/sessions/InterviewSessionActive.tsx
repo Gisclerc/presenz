@@ -222,10 +222,10 @@ export default function InterviewSessionActive({
   // Opt-in Zero-PiP visual presence & compressed local clip recorder
   const visual = useVisualPresence({
     cameraOptIn,
-    module: "landit",
+    module: "recruitment",
     recordAudioWhenCameraOff: true,
   });
-  const localPlaybackIdRef = useRef<string>(`landit-local-${Date.now()}`);
+  const localPlaybackIdRef = useRef<string>(`recruitment-local-${Date.now()}`);
 
   // When backend UUID sessionId arrives, rebind any earlier draft clips to it
   useEffect(() => {

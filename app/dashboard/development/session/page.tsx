@@ -165,7 +165,7 @@ function GuestGate({ featureName }: { featureName: string }) {
   );
 }
 
-export default function OratePracticeSession() {
+export default function DevelopmentPracticeSession() {
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
@@ -196,7 +196,7 @@ export default function OratePracticeSession() {
   useEffect(() => {
     let hasLocal = false;
     try {
-      const raw = localStorage.getItem("presenz_intake_orate");
+      const raw = localStorage.getItem("presenz_intake_development");
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
@@ -208,14 +208,14 @@ export default function OratePracticeSession() {
 
     if (!hasLocal && effectivelySignedIn) {
       let cancelled = false;
-      fetch("/api/user/module-preferences?module=orate")
+      fetch("/api/user/module-preferences?module=development")
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
           if (cancelled || !data?.preferences) return;
           const prefs = data.preferences as Record<string, unknown>;
           setIntakeContext(prefs);
           try {
-            localStorage.setItem("presenz_intake_orate", JSON.stringify(prefs));
+            localStorage.setItem("presenz_intake_development", JSON.stringify(prefs));
           } catch {}
         })
         .catch(() => {});
@@ -454,7 +454,7 @@ export default function OratePracticeSession() {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                  module: "orate",
+                  module: "development",
                   sessionId: results.sessionId,
                   topicOrRole: `${selectedDrill.label}: ${topic || selectedDrill.topicPlaceholder}`,
                   transcript: results.transcript,

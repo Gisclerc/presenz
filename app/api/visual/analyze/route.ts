@@ -33,7 +33,7 @@ import {
   type VisualTrackingEngine,
 } from "@/lib/nonverbal-brain";
 
-const VALID_MODULES = new Set<NonverbalModule>(["landit", "orate", "c3st"]);
+const VALID_MODULES = new Set<NonverbalModule>(["recruitment", "development", "learning"]);
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_KEYFRAMES = 8;
@@ -72,7 +72,7 @@ export async function POST(req: NextRequest) {
       !VALID_MODULES.has(moduleVal as NonverbalModule)
     ) {
       return NextResponse.json(
-        { error: "Invalid module. Expected 'landit', 'orate', or 'c3st'." },
+        { error: "Invalid module. Expected 'recruitment', 'development', or 'learning'." },
         { status: 400 }
       );
     }

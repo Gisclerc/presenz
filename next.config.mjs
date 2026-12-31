@@ -36,53 +36,7 @@ const nextConfig = {
   },
 
   async redirects() {
-    return [
-      {
-        source: "/dashboard/c3st",
-        destination: "/dashboard/learning",
-        permanent: true,
-      },
-      {
-        source: "/dashboard/c3st/:path*",
-        destination: "/dashboard/learning/:path*",
-        permanent: true,
-      },
-      {
-        source: "/products/c3st",
-        destination: "/products/learning",
-        permanent: true,
-      },
-      {
-        source: "/dashboard/landit",
-        destination: "/dashboard/recruitment",
-        permanent: true,
-      },
-      {
-        source: "/dashboard/landit/:path*",
-        destination: "/dashboard/recruitment/:path*",
-        permanent: true,
-      },
-      {
-        source: "/dashboard/orate",
-        destination: "/dashboard/development",
-        permanent: true,
-      },
-      {
-        source: "/dashboard/orate/:path*",
-        destination: "/dashboard/development/:path*",
-        permanent: true,
-      },
-      {
-        source: "/products/landit",
-        destination: "/products/recruitment",
-        permanent: true,
-      },
-      {
-        source: "/products/orate",
-        destination: "/products/development",
-        permanent: true,
-      },
-    ];
+    return [];
   },
 
   async headers() {

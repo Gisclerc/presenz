@@ -153,3 +153,26 @@ During founder testing of the Learning module, selecting a non-tech entry-level 
 2. **Single-Source Pressure Calibration (`lib/intake-context.ts`):** Export `PRESSURE_LABELS`, `normalizePressureLevel()`, and `getPressureCalibration()` so scenario generation, per-turn scoring, and final debrief share one calibrated contract for `beginner`, `intermediate`, `advanced`, and `expert`.
 3. **Preview-Then-Start Adaptive Engine (`app/api/c3st/session/route.ts`):** Add `action: "preview"` and support `scenarioId === "custom"` plus all 5 archetypes with strict anti-tech-bleed guardrails and a deterministic role-aware fallback; persist the resolved scenario inside `presenz_sessions.metadata` at `start` (reusing preview payload to avoid double Gemini latency); lock every `respond` turn and resume to the persisted persona; inject pressure calibration into both `SCORING_PROMPT` and `DEBRIEF_PROMPT`; seed `"custom"` cleanly in `presenz_scenarios` on completion.
 4. **Learning Hub & Session UX (`app/dashboard/learning/page.tsx`, `app/dashboard/learning/session/[scenarioId]/page.tsx`):** Replace duplicate intake state with `useModuleIntake("c3st")` + `IntakeModal`; add an Active Training Profile Bar with instant pressure switching and Edit Profile modal; map all 7 intake goals; pin the Cleared Green `#22C55E` Custom Role Scenario card with optional focus prompt; show tailored briefings with Regenerate support before entering simulation; route Resonance™ voices by `characterGender` and verify `data.ttsConfigured === true`.
+
+---
+
+## DEC-007A: Complete Purge of Legacy Module Codenames (`LandIt` → `Recruitment`, `Orate` → `Development`, `C3ST` → `Learning`)
+- **Date:** 2026-12-31
+- **Status:** Approved by Founder (Sprint 1 — Full 9-Gate Protocol)
+- **Task Weight:** Heavy (Full 9-Gate Verification Protocol)
+
+### Context & Problem
+While user-facing copy and dashboard URLs had already transitioned to **Recruitment**, **Development**, and **Learning**, the internal codebase—including API routes (`/api/landit/*`, `/api/orate/*`, `/api/c3st/*`), intake components, hooks, types, `localStorage` keys, Drizzle schema columns/enum values (`session_module`), SQL queries, redirect configs, and log prefixes—still retained legacy codenames across 60+ active source files. Under BGE Brand Governance (Zero Legacy Bleed), leaving legacy codenames in active source, API endpoints, and database schemas creates ongoing maintenance drag and brand-bleed risk.
+
+### Verified Evidence
+- Full repository sweep identified 63 active source files and 11 legacy file/folder paths (`app/api/landit/*`, `app/api/orate/*`, `app/api/c3st/*`, `components/intake/*IntakeForm.tsx`) plus obsolete `scripts/migrate-sprint1.js`.
+- Historical migration inspection revealed legacy PostgreSQL `CHECK` constraints referencing `'landit'`, `'orate'`, and `'c3st'` in addition to `session_module` enum values, 22 score/report/preference columns, array defaults (`active_modules`, `modules_enabled`), and row data (`presenz_sessions.session_type`, `presenz_module_preferences.module`, `presenz_readiness_history.module`).
+
+### Alternatives Evaluated
+1. **Option A — Complete Atomic Purge Across Code + Idempotent Neon SQL Migration (`scripts/migrate-module-names.mjs`) (Selected):** Rename every active API route, component, hook, type, DB column/enum, `localStorage` key, icon, and config entry to canonical `recruitment` / `development` / `learning` names (zero legacy hits across active source) paired with an atomic, idempotent PostgreSQL migration script executed at deploy time after MM verification.
+2. **Option B — Dual-Alias Compatibility Layer:** Keep legacy routes/columns/enums alive alongside canonical names. Rejected because it perpetuates legacy brand bleed in active code and increases long-term maintenance complexity.
+
+### Locked Decisions
+1. **File & API Route Renames:** Renamed all 8 legacy API routes (`/api/recruitment/*`, `/api/development/analyze`, `/api/learning/session`) and 3 intake form components (`RecruitmentIntakeForm.tsx`, `DevelopmentIntakeForm.tsx`, `LearningIntakeForm.tsx`), removed empty legacy directories (`app/api/landit`, `app/api/orate`, `app/api/c3st`), removed obsolete `scripts/migrate-sprint1.js`, and cleared legacy redirects from `next.config.mjs`.
+2. **Zero Legacy Bleed in Active Code:** Updated all active files in `app/`, `components/`, `hooks/`, `lib/`, `next.config.mjs`, and `services/` to canonical `recruitment` / `development` / `learning` identifiers, DB columns, `localStorage` keys (`presenz_intake_*`), and icons (`IconRecruitment`, `IconDevelopment`, `IconLearning`) without corrupting English words containing `"orate"`. Immutable archives (`supabase/migrations/`, `lib/db/migrations/meta/`, `docs/`, historical `DECISIONS.md` entries) remain untouched.
+3. **Atomic Idempotent Neon Migration (`scripts/migrate-module-names.mjs`):** Single-transaction migration script with `--dry-run` support that idempotently renames `session_module` enum values, migrates legacy `CHECK` constraints, renames all 22 columns across `presenz_user_profiles`, `presenz_org_reports`, and `presenz_module_preferences`, updates array defaults, and migrates all existing row values. Held unexecuted until Coordinator deploy time following MM independent verification.

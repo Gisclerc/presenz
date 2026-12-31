@@ -13,7 +13,7 @@ import {
 import IntakeModal from "@/components/intake/IntakeModal";
 import {
   useModuleIntake,
-  type C3STFormData,
+  type LearningFormData,
   type IntakeFormData,
 } from "@/hooks/useModuleIntake";
 import { EvaluationPreviewCard } from "@/components/evaluation/EvaluationPreviewCard";
@@ -206,7 +206,7 @@ export default function LearningPage() {
     isLoading: intakeLoading,
     saveIntake,
     skipIntake,
-  } = useModuleIntake("c3st");
+  } = useModuleIntake("learning");
 
   useEffect(() => {
     setMounted(true);
@@ -229,20 +229,20 @@ export default function LearningPage() {
   }, []);
 
   const savedRole =
-    typeof intakeData?.c3st_role === "string"
-      ? intakeData.c3st_role.trim()
+    typeof intakeData?.learning_role === "string"
+      ? intakeData.learning_role.trim()
       : "";
   const savedIndustry =
-    typeof intakeData?.c3st_industry === "string"
-      ? intakeData.c3st_industry.trim()
+    typeof intakeData?.learning_industry === "string"
+      ? intakeData.learning_industry.trim()
       : "";
   const savedPressure = normalizePressureLevel(
-    typeof intakeData?.c3st_pressure_level === "string"
-      ? intakeData.c3st_pressure_level
+    typeof intakeData?.learning_pressure_level === "string"
+      ? intakeData.learning_pressure_level
       : null
   );
-  const scenarioGoals: string[] = Array.isArray(intakeData?.c3st_scenario_goals)
-    ? intakeData.c3st_scenario_goals.filter(
+  const scenarioGoals: string[] = Array.isArray(intakeData?.learning_scenario_goals)
+    ? intakeData.learning_scenario_goals.filter(
         (g): g is string => typeof g === "string"
       )
     : [];
@@ -303,11 +303,11 @@ export default function LearningPage() {
     if (updatingPressure || level === savedPressure) return;
     setUpdatingPressure(true);
     try {
-      const payload: C3STFormData = {
-        c3st_industry: savedIndustry,
-        c3st_role: savedRole,
-        c3st_pressure_level: level,
-        c3st_scenario_goals: scenarioGoals,
+      const payload: LearningFormData = {
+        learning_industry: savedIndustry,
+        learning_role: savedRole,
+        learning_pressure_level: level,
+        learning_scenario_goals: scenarioGoals,
       };
       await saveIntake(payload);
     } finally {
@@ -331,7 +331,7 @@ export default function LearningPage() {
     <>
       {modalVisible && (
         <IntakeModal
-          module="c3st"
+          module="learning"
           prefillData={intakeData}
           onComplete={handleProfileSubmit}
           onSkip={handleProfileClose}

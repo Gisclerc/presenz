@@ -15,9 +15,9 @@ interface Session {
 }
 
 const moduleColors: Record<string, { bg: string; text: string }> = {
-  landit: { bg: "bg-signal/10", text: "text-signal" },
-  orate: { bg: "bg-edge/10", text: "text-edge" },
-  c3st: { bg: "bg-cleared/10", text: "text-cleared" },
+  recruitment: { bg: "bg-signal/10", text: "text-signal" },
+  development: { bg: "bg-edge/10", text: "text-edge" },
+  learning: { bg: "bg-cleared/10", text: "text-cleared" },
 };
 
 function formatDate(dateString: string): string {
@@ -41,9 +41,9 @@ function formatDate(dateString: string): string {
 
 function getModuleLabel(module: string): string {
   const labels: Record<string, string> = {
-    landit: "Recruitment",
-    orate: "Development",
-    c3st: "Learning",
+    recruitment: "Recruitment",
+    development: "Development",
+    learning: "Learning",
   };
   return labels[module] || module;
 }
@@ -148,7 +148,7 @@ export function RecentSessions() {
       </h3>
       <div className="space-y-3">
         {sessions.map((session) => {
-          const moduleColor = moduleColors[session.module] || moduleColors.landit;
+          const moduleColor = moduleColors[session.module] || moduleColors.recruitment;
           const moduleName = getModuleLabel(session.module);
           const statusColor = getStatusBadgeColor(session.status);
 

@@ -45,9 +45,9 @@ interface ProfileRow {
   active_modules: string[] | null;
   onboarding_complete: boolean | null;
   readiness_score: string | number | null;
-  landit_score: string | number | null;
-  orate_score: string | number | null;
-  c3st_score: string | number | null;
+  recruitment_score: string | number | null;
+  development_score: string | number | null;
+  learning_score: string | number | null;
   edu_verified: boolean | null;
   last_active_at: string | Date | null;
   created_at: string | Date | null;
@@ -167,10 +167,10 @@ function mapSessionModuleToService(dbModule: string): {
   service: ActivityService;
 } {
   const normalized = dbModule.trim().toLowerCase();
-  if (normalized === "landit") {
+  if (normalized === "recruitment") {
     return { module: "recruitment", service: "mock_interview" };
   }
-  if (normalized === "orate") {
+  if (normalized === "development") {
     return { module: "development", service: "speech_drill" };
   }
   return { module: "learning", service: "learning_simulation" };
@@ -224,7 +224,7 @@ export async function GET(req: NextRequest) {
         .query<ProfileRow>(
           `SELECT id, clerk_user_id, email, full_name, role, primary_goal,
                   active_modules, onboarding_complete, readiness_score,
-                  landit_score, orate_score, c3st_score, edu_verified,
+                  recruitment_score, development_score, learning_score, edu_verified,
                   last_active_at, created_at
            FROM presenz_user_profiles`
         )
@@ -319,9 +319,9 @@ export async function GET(req: NextRequest) {
         lastActiveAtMs: toMs(prof?.last_active_at),
         profileScores: {
           overall: parsePositiveScore(prof?.readiness_score),
-          recruitment: parsePositiveScore(prof?.landit_score),
-          development: parsePositiveScore(prof?.orate_score),
-          learning: parsePositiveScore(prof?.c3st_score),
+          recruitment: parsePositiveScore(prof?.recruitment_score),
+          development: parsePositiveScore(prof?.development_score),
+          learning: parsePositiveScore(prof?.learning_score),
         },
       });
     }
@@ -353,9 +353,9 @@ export async function GET(req: NextRequest) {
         lastActiveAtMs: toMs(prof.last_active_at),
         profileScores: {
           overall: parsePositiveScore(prof.readiness_score),
-          recruitment: parsePositiveScore(prof.landit_score),
-          development: parsePositiveScore(prof.orate_score),
-          learning: parsePositiveScore(prof.c3st_score),
+          recruitment: parsePositiveScore(prof.recruitment_score),
+          development: parsePositiveScore(prof.development_score),
+          learning: parsePositiveScore(prof.learning_score),
         },
       });
     }

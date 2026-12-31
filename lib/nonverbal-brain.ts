@@ -17,7 +17,7 @@
 //     declarative downward inflection, "Late-Night FM DJ" paraverbal cadence)
 // ─────────────────────────────────────────────────────────────────────────────
 
-export type NonverbalModule = "landit" | "orate" | "c3st";
+export type NonverbalModule = "recruitment" | "development" | "learning";
 
 export type VisualTrackingEngine =
   | "mediapipe"
@@ -125,11 +125,11 @@ export const OPEN_SCIENCE_FAIRNESS_DISCLAIMER =
 
 export function getDisplayModuleName(module: NonverbalModule): string {
   switch (module) {
-    case "landit":
+    case "recruitment":
       return "Recruitment";
-    case "orate":
+    case "development":
       return "Development";
-    case "c3st":
+    case "learning":
       return "Learning";
   }
 }
@@ -162,17 +162,17 @@ OUTPUT RULES:
 - Return STRICT JSON matching the provided schema.
 - Every positive cue and negative cue MUST include an exact integer timestampSeconds from the supplied telemetry events or keyframe timestamps so the user can click to jump directly to that moment in their local video replay.
 - Be honest, concrete, and calibrated: reserve scores >= 85 for genuinely strong composure and framing; call out visible lighting, framing, gaze drops, slouching, or tension clusters directly and constructively.
-- NEVER mention internal legacy module code names ("LandIt", "Orate", or "C3ST") in user-facing text. Always refer to the module as "Recruitment", "Development", or "Learning".`;
+- Always refer to the training modules strictly as "Recruitment", "Development", or "Learning".`;
 
 export function buildNonverbalAnalysisPrompt(ctx: NonverbalPromptContext): string {
   const displayModule = getDisplayModuleName(ctx.module);
 
   const moduleFocusMap: Record<NonverbalModule, string> = {
-    landit:
+    recruitment:
       "MODULE FOCUS (Recruitment — Mock Interview): Prioritize SHRM/NACE executive readiness, steady camera-lens presence while delivering STAR examples, calm baseline composure during difficult behavioral prompts, open posture, and authentic warmth without forced smiling.",
-    orate:
+    development:
       "MODULE FOCUS (Development — Public Speaking & Pitching): Prioritize TED/Toastmasters delivery mastery—Spotlight lens anchoring on openings and closings, Power Zone hand gesture visibility and congruence, open ventral posture, vocal/paraverbal variety, and purposeful pauses.",
-    c3st:
+    learning:
       "MODULE FOCUS (Learning — High-Pressure Simulation): Prioritize Chris Voss tactical composure and Joe Navarro pacifying-cluster detection under stress—did the speaker hold a calm Late-Night FM DJ cadence, resist defensive slumping or face/neck pacifying gestures, and maintain Negotiation Triangle gaze during pushback?",
   };
 
@@ -304,11 +304,8 @@ function clampScore(value: unknown, fallback = 65): number {
   return Math.max(0, Math.min(100, Math.round(n)));
 }
 
-function scrubLegacyNames(text: string): string {
-  return text
-    .replace(/\bLandIt\b/gi, "Recruitment")
-    .replace(/\bOrate\b/gi, "Development")
-    .replace(/\bC3ST\b/gi, "Learning");
+function normalizeCoachingText(text: string): string {
+  return text.trim();
 }
 
 function deriveReadinessLabel(score: number): string {
@@ -377,10 +374,10 @@ export function sanitizeNonverbalResult(
 
         return {
           timestampSeconds: Number.isFinite(ts) && ts >= 0 ? Math.round(ts) : 0,
-          label: scrubLegacyNames(String(item.label ?? "Observable Cue").trim()),
-          detail: scrubLegacyNames(String(item.detail ?? "").trim()),
-          framework: scrubLegacyNames(
-            String(item.framework ?? "SHRM / FACS Behavioral Cluster").trim()
+          label: normalizeCoachingText(String(item.label ?? "Observable Cue")),
+          detail: normalizeCoachingText(String(item.detail ?? "")),
+          framework: normalizeCoachingText(
+            String(item.framework ?? "SHRM / FACS Behavioral Cluster")
           ),
           ...(severity ? { severity } : {}),
           ...(Number.isFinite(clipIdx) && clipIdx >= 0
@@ -396,7 +393,7 @@ export function sanitizeNonverbalResult(
 
   const frameworkReferences = Array.isArray(raw.frameworkReferences)
     ? raw.frameworkReferences
-        .map((r) => scrubLegacyNames(String(r).trim()))
+        .map((r) => normalizeCoachingText(String(r)))
         .filter(Boolean)
         .slice(0, 6)
     : [
@@ -410,26 +407,26 @@ export function sanitizeNonverbalResult(
     overallScore,
     readinessLabel:
       typeof raw.readinessLabel === "string" && raw.readinessLabel.trim()
-        ? scrubLegacyNames(raw.readinessLabel.trim())
+        ? normalizeCoachingText(raw.readinessLabel)
         : deriveReadinessLabel(overallScore),
     headline:
       typeof raw.headline === "string" && raw.headline.trim()
-        ? scrubLegacyNames(raw.headline.trim())
+        ? normalizeCoachingText(raw.headline)
         : "Measured nonverbal baseline with targeted framing & composure opportunities",
     executiveSummary:
       typeof raw.executiveSummary === "string" && raw.executiveSummary.trim()
-        ? scrubLegacyNames(raw.executiveSummary.trim())
+        ? normalizeCoachingText(raw.executiveSummary)
         : "Your delivery shows workable visual presence. Reviewing the timestamped moments below will sharpen lens connection, open posture, and steady composure under pressure.",
     subscores,
     positiveCues,
     negativeCues,
     baselineTrajectoryNote:
       typeof raw.baselineTrajectoryNote === "string" && raw.baselineTrajectoryNote.trim()
-        ? scrubLegacyNames(raw.baselineTrajectoryNote.trim())
+        ? normalizeCoachingText(raw.baselineTrajectoryNote)
         : "Baseline-to-session trajectory evaluated against your opening 5-second visual norm.",
     nextDrill:
       typeof raw.nextDrill === "string" && raw.nextDrill.trim()
-        ? scrubLegacyNames(raw.nextDrill.trim())
+        ? normalizeCoachingText(raw.nextDrill)
         : "Record a 60-second response holding Spotlight lens focus on your opening and closing sentences, with both shoulders square and a 2-second pause after your main takeaway.",
     frameworkReferences,
     fairnessDisclaimer: OPEN_SCIENCE_FAIRNESS_DISCLAIMER,
@@ -641,9 +638,9 @@ export function buildDeterministicNonverbalFallback(
     negativeCues,
     baselineTrajectoryNote,
     nextDrill:
-      module === "c3st"
+      module === "learning"
         ? "Run a 90-second high-pressure response keeping both hands visible in the lower frame, holding Negotiation Triangle gaze, and ending every key point with a downward inflection and 2-second silence."
-        : module === "orate"
+        : module === "development"
         ? "Deliver your opening 45 seconds standing or seated tall with shoulders square, gesturing purposefully in the Power Zone while holding lens focus through your closing line."
         : "Practice one 90-second STAR answer keeping your camera at eye level, locking lens contact on the Result metric, and relaxing your jaw and brow during transitions.",
     frameworkReferences: [

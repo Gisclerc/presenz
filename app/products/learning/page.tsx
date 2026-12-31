@@ -49,7 +49,7 @@ const audiences = [
   "Crisis communication training",
 ];
 
-export default function C3STPage() {
+export default function LearningProductPage() {
   return (
     <main className="relative overflow-hidden">
       {/* Page-level ambient glow — consistent with other Presenz pages */}

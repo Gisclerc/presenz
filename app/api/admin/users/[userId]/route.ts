@@ -40,9 +40,9 @@ interface ProfileRow {
   onboarding_complete: boolean | null;
   plan_tier: string | null;
   readiness_score: string | number | null;
-  landit_score: string | number | null;
-  orate_score: string | number | null;
-  c3st_score: string | number | null;
+  recruitment_score: string | number | null;
+  development_score: string | number | null;
+  learning_score: string | number | null;
   edu_verified: boolean | null;
   last_active_at: string | Date | null;
   created_at: string | Date | null;
@@ -158,10 +158,10 @@ function mapSessionModuleToService(dbModule: string): {
   service: ActivityService;
 } {
   const normalized = dbModule.trim().toLowerCase();
-  if (normalized === "landit") {
+  if (normalized === "recruitment") {
     return { module: "recruitment", service: "mock_interview" };
   }
-  if (normalized === "orate") {
+  if (normalized === "development") {
     return { module: "development", service: "speech_drill" };
   }
   return { module: "learning", service: "learning_simulation" };
@@ -204,7 +204,7 @@ export async function GET(
         .query<ProfileRow>(
           `SELECT id, clerk_user_id, email, full_name, role, primary_goal,
                   active_modules, onboarding_complete, plan_tier,
-                  readiness_score, landit_score, orate_score, c3st_score,
+                  readiness_score, recruitment_score, development_score, learning_score,
                   edu_verified, last_active_at, created_at
            FROM presenz_user_profiles
            WHERE clerk_user_id = $1
@@ -657,9 +657,9 @@ export async function GET(
               rScoreSum + dScoreSum + lScoreSum,
               rScoreCount + dScoreCount + lScoreCount
             ),
-          recruitment: parsePositiveScore(profile?.landit_score) ?? rAvg,
-          development: parsePositiveScore(profile?.orate_score) ?? dAvg,
-          learning: parsePositiveScore(profile?.c3st_score) ?? lAvg,
+          recruitment: parsePositiveScore(profile?.recruitment_score) ?? rAvg,
+          development: parsePositiveScore(profile?.development_score) ?? dAvg,
+          learning: parsePositiveScore(profile?.learning_score) ?? lAvg,
         },
       },
       moduleStats: {

@@ -213,9 +213,9 @@ export default function InterviewPrepPage() {
     if (!data) return;
     setIntakeContext(data);
 
-    const savedRole = typeof data.landit_target_role === "string" ? data.landit_target_role.trim() : "";
-    const savedIndustry = typeof data.landit_industry === "string" ? data.landit_industry.trim() : "";
-    const savedExp = typeof data.landit_experience === "string" ? data.landit_experience.trim() : "";
+    const savedRole = typeof data.recruitment_target_role === "string" ? data.recruitment_target_role.trim() : "";
+    const savedIndustry = typeof data.recruitment_industry === "string" ? data.recruitment_industry.trim() : "";
+    const savedExp = typeof data.recruitment_experience === "string" ? data.recruitment_experience.trim() : "";
 
     let didPrefill = false;
 
@@ -263,11 +263,11 @@ export default function InterviewPrepPage() {
 
     let foundLocal = false;
     try {
-      const raw = localStorage.getItem("presenz_intake_landit");
+      const raw = localStorage.getItem("presenz_intake_recruitment");
       if (raw) {
         const parsed = JSON.parse(raw) as Record<string, unknown>;
         applyIntakePrefill(parsed);
-        if (parsed.landit_target_role || parsed.landit_industry) {
+        if (parsed.recruitment_target_role || parsed.recruitment_industry) {
           foundLocal = true;
         }
       }
@@ -276,7 +276,7 @@ export default function InterviewPrepPage() {
     // If localStorage is empty (e.g. first visit on mobile after completing intake on desktop),
     // fetch saved Recruitment preferences from DB and pre-fill automatically.
     if (!foundLocal && isLoaded && userId) {
-      fetch("/api/user/module-preferences?module=landit")
+      fetch("/api/user/module-preferences?module=recruitment")
         .then((res) => (res.ok ? res.json() : null))
         .then((json) => {
           const prefs = json?.preferences as Record<string, unknown> | null;
@@ -284,7 +284,7 @@ export default function InterviewPrepPage() {
             applyIntakePrefill(prefs);
             try {
               localStorage.setItem(
-                "presenz_intake_landit",
+                "presenz_intake_recruitment",
                 JSON.stringify({
                   ...prefs,
                   __completed: !!prefs.intake_completed_at,

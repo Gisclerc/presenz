@@ -35,10 +35,10 @@ const MAX_KEYFRAMES = 5;
 const MAX_TOTAL_KEYFRAME_BASE64_BYTES = 900_000;
 const MIN_TRANSCRIPT_WORDS = 5;
 
-// Strict fillers — flag from 1st occurrence (matches /api/orate/analyze)
+// Strict fillers — flag from 1st occurrence (matches /api/development/analyze)
 const STRICT_FILLERS = ["um", "uh", "like", "you know", "literally"];
 
-// Contextual words — only flag if they appear 3+ times (matches /api/orate/analyze)
+// Contextual words — only flag if they appear 3+ times (matches /api/development/analyze)
 const CONTEXTUAL_FILLERS = [
   "basically",
   "right",
@@ -145,7 +145,7 @@ function stripDataUrl(raw: string): { mimeFromDataUrl: string | null; base64: st
 
 function normalizeAudioMimeType(rawType: string): string {
   const base = rawType.split(";")[0].trim().toLowerCase();
-  // Mobile & desktop browser MediaRecorder MIME normalization (matches /api/landit/transcribe)
+  // Mobile & desktop browser MediaRecorder MIME normalization (matches /api/recruitment/transcribe)
   if (base === "video/mp4" || base === "audio/x-m4a" || base === "audio/m4a") {
     return "audio/mp4";
   }

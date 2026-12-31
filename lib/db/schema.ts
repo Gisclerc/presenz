@@ -61,9 +61,9 @@ export const orgTypeEnum = pgEnum("org_type", [
 ]);
 
 export const sessionModuleEnum = pgEnum("session_module", [
-  "landit",
-  "orate",
-  "c3st",
+  "recruitment",
+  "development",
+  "learning",
 ]);
 
 export const sessionStatusEnum = pgEnum("session_status", [
@@ -148,15 +148,15 @@ export const presenzUserProfiles = pgTable(
     primaryGoal: text("primary_goal"),
     activeModules: text("active_modules")
       .array()
-      .default(sql`ARRAY['landit', 'orate', 'c3st']`),
+      .default(sql`ARRAY['recruitment', 'development', 'learning']`),
     onboardingComplete: boolean("onboarding_complete").default(false).notNull(),
 
     planTier: planTierEnum("plan_tier").default("free").notNull(),
 
     readinessScore: numeric("readiness_score", { precision: 5, scale: 2 }).default("0").notNull(),
-    landitScore: numeric("landit_score", { precision: 5, scale: 2 }).default("0").notNull(),
-    orateScore: numeric("orate_score", { precision: 5, scale: 2 }).default("0").notNull(),
-    c3stScore: numeric("c3st_score", { precision: 5, scale: 2 }).default("0").notNull(),
+    recruitmentScore: numeric("recruitment_score", { precision: 5, scale: 2 }).default("0").notNull(),
+    developmentScore: numeric("development_score", { precision: 5, scale: 2 }).default("0").notNull(),
+    learningScore: numeric("learning_score", { precision: 5, scale: 2 }).default("0").notNull(),
 
     eduVerified: boolean("edu_verified").default(false).notNull(),
     invitedBy: uuid("invited_by"),
@@ -193,7 +193,7 @@ export const presenzOrganizations = pgTable("presenz_organizations", {
   planTier: orgPlanTierEnum("plan_tier").default("campus").notNull(),
   seatLimit: integer("seat_limit").default(0).notNull(),
   seatsUsed: integer("seats_used").default(0).notNull(),
-  modulesEnabled: text("modules_enabled").array().default(sql`ARRAY['landit', 'orate', 'c3st']`),
+  modulesEnabled: text("modules_enabled").array().default(sql`ARRAY['recruitment', 'development', 'learning']`),
 
   contractStart: timestamp("contract_start", { withTimezone: true }),
   contractEnd: timestamp("contract_end", { withTimezone: true }),
@@ -531,12 +531,12 @@ export const presenzOrgReports = pgTable("presenz_org_reports", {
   totalSessions: integer("total_sessions").default(0).notNull(),
   totalUsersActive: integer("total_users_active").default(0).notNull(),
   avgReadinessScore: numeric("avg_readiness_score", { precision: 5, scale: 2 }),
-  avgLanditScore: numeric("avg_landit_score", { precision: 5, scale: 2 }),
-  avgOrateScore: numeric("avg_orate_score", { precision: 5, scale: 2 }),
-  avgC3stScore: numeric("avg_c3st_score", { precision: 5, scale: 2 }),
-  landitSessions: integer("landit_sessions").default(0).notNull(),
-  orateSessions: integer("orate_sessions").default(0).notNull(),
-  c3stSessions: integer("c3st_sessions").default(0).notNull(),
+  avgRecruitmentScore: numeric("avg_recruitment_score", { precision: 5, scale: 2 }),
+  avgDevelopmentScore: numeric("avg_development_score", { precision: 5, scale: 2 }),
+  avgLearningScore: numeric("avg_learning_score", { precision: 5, scale: 2 }),
+  recruitmentSessions: integer("recruitment_sessions").default(0).notNull(),
+  developmentSessions: integer("development_sessions").default(0).notNull(),
+  learningSessions: integer("learning_sessions").default(0).notNull(),
   topPerformers: jsonb("top_performers"),
   moduleEngagement: jsonb("module_engagement"),
   generatedAt: timestamp("generated_at", { withTimezone: true })
@@ -619,19 +619,19 @@ export const presenzModulePreferences = pgTable(
     module: text("module").notNull(),
     intakeSkipped: boolean("intake_skipped").default(false).notNull(),
     intakeCompletedAt: timestamp("intake_completed_at", { withTimezone: true }),
-    landitIndustry: text("landit_industry"),
-    landitTargetRole: text("landit_target_role"),
-    landitExperience: text("landit_experience"),
-    landitPracticeAreas: text("landit_practice_areas").array(),
-    landitChallenge: text("landit_challenge"),
-    orateContext: text("orate_context"),
-    orateAudience: text("orate_audience"),
-    orateWeaknesses: text("orate_weaknesses").array(),
-    orateSessionGoal: text("orate_session_goal"),
-    c3stIndustry: text("c3st_industry"),
-    c3stRole: text("c3st_role"),
-    c3stPressureLevel: text("c3st_pressure_level"),
-    c3stScenarioGoals: text("c3st_scenario_goals").array(),
+    recruitmentIndustry: text("recruitment_industry"),
+    recruitmentTargetRole: text("recruitment_target_role"),
+    recruitmentExperience: text("recruitment_experience"),
+    recruitmentPracticeAreas: text("recruitment_practice_areas").array(),
+    recruitmentChallenge: text("recruitment_challenge"),
+    developmentContext: text("development_context"),
+    developmentAudience: text("development_audience"),
+    developmentWeaknesses: text("development_weaknesses").array(),
+    developmentSessionGoal: text("development_session_goal"),
+    learningIndustry: text("learning_industry"),
+    learningRole: text("learning_role"),
+    learningPressureLevel: text("learning_pressure_level"),
+    learningScenarioGoals: text("learning_scenario_goals").array(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .default(sql`now()`)
       .notNull(),

@@ -412,7 +412,7 @@ export function useInterviewSession(): UseInterviewSession {
 
     try {
       // 1. Ask AI for first question (also checks free-tier quota)
-      const response = await fetch("/api/landit/interview", {
+      const response = await fetch("/api/recruitment/interview", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -436,7 +436,7 @@ export function useInterviewSession(): UseInterviewSession {
       // 2. Create persistent DB session record (non-fatal)
       let persistentSessionId: string = data.session_id ?? crypto.randomUUID();
       try {
-        const sessRes = await fetch("/api/landit/interview/session", {
+        const sessRes = await fetch("/api/recruitment/interview/session", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -481,7 +481,7 @@ export function useInterviewSession(): UseInterviewSession {
     const activeConfig = configRef.current;
 
     try {
-      const response = await fetch("/api/landit/interview", {
+      const response = await fetch("/api/recruitment/interview", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -563,7 +563,7 @@ export function useInterviewSession(): UseInterviewSession {
     const activeConfig = configRef.current;
 
     try {
-      const response = await fetch("/api/landit/interview", {
+      const response = await fetch("/api/recruitment/interview", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -635,7 +635,7 @@ export function useInterviewSession(): UseInterviewSession {
           : null;
 
       try {
-        await fetch("/api/landit/interview/session", {
+        await fetch("/api/recruitment/interview/session", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

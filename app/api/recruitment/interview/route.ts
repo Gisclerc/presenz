@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// /api/landit/interview/route.ts — Echo / JDV Labs Sim Team
+// /api/recruitment/interview/route.ts — Echo / JDV Labs Sim Team
 // Sprint 2 · 2026-08-01 | Updated: 2026-08-02 (intake context injection)
 // Sprint R1 · 2026-08-13 (timeout protection, quota enforcement)
 // Updated: structured tool-based evaluation scoring + calibrated rubric + full context
@@ -22,7 +22,7 @@ import {
   isGeminiConfigured,
   parseGeminiJson,
 } from "@/lib/gemini";
-import { buildLandItContext, type LandItIntakeData } from "@/lib/intake-context";
+import { buildRecruitmentContext, type RecruitmentIntakeData } from "@/lib/intake-context";
 import { db, presenzUserProfiles, presenzSessions } from "@/lib/db";
 import { eq, and, gt, count } from "drizzle-orm";
 
@@ -42,7 +42,7 @@ interface StartPayload {
   level: string;
   interviewType: InterviewType;
   totalQuestions: number;
-  intakeContext?: LandItIntakeData;
+  intakeContext?: RecruitmentIntakeData;
 }
 
 interface EvaluatePayload {
@@ -56,7 +56,7 @@ interface EvaluatePayload {
   industry?: string;
   level?: string;
   interviewType?: InterviewType;
-  intakeContext?: LandItIntakeData;
+  intakeContext?: RecruitmentIntakeData;
 }
 
 interface NextQuestionPayload {
@@ -69,7 +69,7 @@ interface NextQuestionPayload {
   industry?: string;
   level?: string;
   interviewType?: InterviewType;
-  intakeContext?: LandItIntakeData;
+  intakeContext?: RecruitmentIntakeData;
 }
 
 interface ValidatedScores {
@@ -94,7 +94,7 @@ interface SummaryPayload {
   industry?: string;
   level?: string;
   interviewType?: InterviewType;
-  intakeContext?: LandItIntakeData;
+  intakeContext?: RecruitmentIntakeData;
 }
 
 export interface ConsolidatedSummaryStrength {
@@ -333,7 +333,7 @@ function getAcademicQuestionStage(
 async function handleStart(payload: StartPayload) {
   const { jobTitle, industry, level, interviewType, totalQuestions, intakeContext } = payload;
 
-  const contextPrefix = intakeContext ? buildLandItContext(intakeContext) : "";
+  const contextPrefix = intakeContext ? buildRecruitmentContext(intakeContext) : "";
   const academic = isAcademicInterview(industry, jobTitle, level);
   const calibration = academic ? getAcademicCalibration(industry, level) : null;
   const stageInstruction =
@@ -448,7 +448,7 @@ async function handleEvaluate(payload: EvaluatePayload) {
     intakeContext,
   } = payload;
 
-  const contextPrefix = intakeContext ? buildLandItContext(intakeContext) : "";
+  const contextPrefix = intakeContext ? buildRecruitmentContext(intakeContext) : "";
   const academic = isAcademicInterview(industry, jobTitle, level);
   const calibration = academic ? getAcademicCalibration(industry, level) : null;
 
@@ -552,7 +552,7 @@ async function handleNextQuestion(payload: NextQuestionPayload) {
     intakeContext,
   } = payload;
 
-  const contextPrefix = intakeContext ? buildLandItContext(intakeContext) : "";
+  const contextPrefix = intakeContext ? buildRecruitmentContext(intakeContext) : "";
   const roleDetails = [
     jobTitle ? `Role: ${jobTitle}` : null,
     industry ? `Industry: ${industry}` : null,
@@ -910,7 +910,7 @@ async function handleSummary(payload: SummaryPayload) {
     intakeContext,
   } = payload;
 
-  const contextPrefix = intakeContext ? buildLandItContext(intakeContext) : "";
+  const contextPrefix = intakeContext ? buildRecruitmentContext(intakeContext) : "";
   const academic = isAcademicInterview(industry, jobTitle, level);
   const calibration = academic ? getAcademicCalibration(industry, level) : null;
   const stats = computeSummaryStats(records);
@@ -1058,7 +1058,7 @@ export async function POST(req: NextRequest) {
                 .where(
                   and(
                     eq(presenzSessions.clerkUserId, userId),
-                    eq(presenzSessions.module, "landit"),
+                    eq(presenzSessions.module, "recruitment"),
                     gt(presenzSessions.createdAt, thirtyDaysAgo)
                   )
                 );

@@ -52,9 +52,9 @@ interface UserProfile {
   primaryGoal?: string | null;
   onboardingComplete: boolean;
   readinessScore: string;
-  landitScore: string;
-  orateScore: string;
-  c3stScore: string;
+  recruitmentScore: string;
+  developmentScore: string;
+  learningScore: string;
   activeModules: string[] | null;
   createdAt: Date;
 }
@@ -93,10 +93,10 @@ async function getOrCreateUserProfile(
         onboardingComplete: false,
         planTier: "free",
         readinessScore: "0",
-        landitScore: "0",
-        orateScore: "0",
-        c3stScore: "0",
-        activeModules: ["landit", "orate", "c3st"],
+        recruitmentScore: "0",
+        developmentScore: "0",
+        learningScore: "0",
+        activeModules: ["recruitment", "development", "learning"],
       })
       .onConflictDoNothing({ target: presenzUserProfiles.clerkUserId })
       .returning();
@@ -114,7 +114,7 @@ async function getOrCreateUserProfile(
 
 const modules: DashboardModuleCardConfig[] = [
   {
-    id: "landit",
+    id: "recruitment",
     name: "Recruitment",
     tagline: "CAREER READINESS",
     description: "Resume analysis, cover letters, salary research, and mock interviews with presence cues.",
@@ -130,7 +130,7 @@ const modules: DashboardModuleCardConfig[] = [
     stat: "4 tools",
   },
   {
-    id: "orate",
+    id: "development",
     name: "Development",
     tagline: "DELIVERY & PRESENCE",
     description: "Paraverbal delivery, pace, filler detection, body language cues, and speaking drills.",
@@ -144,7 +144,7 @@ const modules: DashboardModuleCardConfig[] = [
     stat: "2 modes",
   },
   {
-    id: "c3st",
+    id: "learning",
     name: "Learning",
     tagline: "PERFORMANCE SIMULATION",
     description: "High-pressure scenarios scoring decisions, composure, paraverbal tone, and body language.",
@@ -426,9 +426,9 @@ function DashboardContent({
           <ReadinessModuleBreakdown
             userId={userId}
             initialFocusedModule={initialFocusedModule}
-            landitScore={Math.round(parseFloat(profile?.landitScore ?? "0"))}
-            orateScore={Math.round(parseFloat(profile?.orateScore ?? "0"))}
-            c3stScore={Math.round(parseFloat(profile?.c3stScore ?? "0"))}
+            recruitmentScore={Math.round(parseFloat(profile?.recruitmentScore ?? "0"))}
+            developmentScore={Math.round(parseFloat(profile?.developmentScore ?? "0"))}
+            learningScore={Math.round(parseFloat(profile?.learningScore ?? "0"))}
           />
         </div>
       </div>

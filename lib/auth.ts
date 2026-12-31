@@ -189,10 +189,10 @@ export const auth = betterAuth({
                 planTier: accountType.startsWith("enterprise") ? "enterprise" : "free",
                 eduVerified,
                 readinessScore: "0",
-                landitScore: "0",
-                orateScore: "0",
-                c3stScore: "0",
-                activeModules: ["landit", "orate", "c3st"],
+                recruitmentScore: "0",
+                developmentScore: "0",
+                learningScore: "0",
+                activeModules: ["recruitment", "development", "learning"],
               })
               .onConflictDoNothing({ target: presenzUserProfiles.clerkUserId })
               .returning();

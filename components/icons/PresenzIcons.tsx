@@ -137,7 +137,7 @@ export function IconActiveStreak({
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * IconLandIt — Recruitment module
+ * IconRecruitment — Recruitment module
  * Color: #1A6EFF (signal blue)
  *
  * Design: Two angled geometric shapes facing each other — left figure slightly
@@ -147,7 +147,7 @@ export function IconActiveStreak({
  * Reads as "two people in an interview" at 16px. Sharp, minimal, human without
  * being cartoonish.
  */
-export function IconLandIt({
+export function IconRecruitment({
   size = 24,
   color = "currentColor",
   className,
@@ -192,7 +192,7 @@ export function IconLandIt({
 }
 
 /**
- * IconOrate — Development module
+ * IconDevelopment — Development module
  * Color: #C8C8C8 (edge platinum)
  *
  * Design: A clean podium/lectern shape — two angled supports + a flat top —
@@ -201,7 +201,7 @@ export function IconLandIt({
  * an audience" even at 16px. No microphone cliché; the podium is the
  * authoritative signal. Bold presence, geometric authority.
  */
-export function IconOrate({
+export function IconDevelopment({
   size = 24,
   color = "currentColor",
   className,
@@ -243,7 +243,7 @@ export function IconOrate({
 }
 
 /**
- * IconC3ST — Learning (C3ST module)
+ * IconLearning — Learning module
  * Color: #22C55E (cleared green)
  *
  * Design: A branching decision-tree node graph — one source node at top center,
@@ -252,7 +252,7 @@ export function IconOrate({
  * simulation matrix rather than a generic tree. The top node has a small "pulse"
  * arc around it suggesting active scenario state. Sharp, technical, high-stakes.
  */
-export function IconC3ST({
+export function IconLearning({
   size = 24,
   color = "currentColor",
   className,

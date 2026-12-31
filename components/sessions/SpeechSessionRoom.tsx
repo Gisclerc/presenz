@@ -139,12 +139,12 @@ export default function SpeechSessionRoom({
   const session = useSpeechSession();
   const visual = useVisualPresence({
     cameraOptIn,
-    module: "orate",
+    module: "development",
     recordAudioWhenCameraOff: true,
   });
 
   // Stable draft key for IndexedDB clips before backend returns UUID sessionId
-  const draftSessionIdRef = useRef<string>(`orate-local-${Date.now()}`);
+  const draftSessionIdRef = useRef<string>(`development-local-${Date.now()}`);
   const clipCounterRef = useRef<number>(0);
   const completedEmittedRef = useRef<boolean>(false);
 
@@ -254,7 +254,7 @@ export default function SpeechSessionRoom({
     visual.cleanup();
     visual.resetAccumulated();
     void deleteSessionRecordings(draftSessionIdRef.current);
-    draftSessionIdRef.current = `orate-local-${Date.now()}`;
+    draftSessionIdRef.current = `development-local-${Date.now()}`;
     clipCounterRef.current = 0;
     completedEmittedRef.current = false;
     session.reset();

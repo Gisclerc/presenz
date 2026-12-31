@@ -3,25 +3,25 @@
  * Works safely in both Server Components and Client Components.
  */
 
-export type ModuleId = "landit" | "orate" | "c3st";
+export type ModuleId = "recruitment" | "development" | "learning";
 
-export const ALL_MODULE_IDS: ModuleId[] = ["landit", "orate", "c3st"];
+export const ALL_MODULE_IDS: ModuleId[] = ["recruitment", "development", "learning"];
 
 export const MODULE_FOCUS_COOKIE = "presenz_focus_module";
 
 export const MODULE_FOCUS_EVENT = "presenz:focus-changed";
 
 export const MODULE_DISPLAY_NAMES: Record<ModuleId, string> = {
-  landit: "Recruitment",
-  orate: "Development",
-  c3st: "Learning",
+  recruitment: "Recruitment",
+  development: "Development",
+  learning: "Learning",
 };
 
 export const GOAL_TO_FOCUS_MODULE: Record<string, ModuleId | null> = {
-  get_hired: "landit",
-  academic_entrance: "landit",
-  improve_speaking: "orate",
-  perform_under_pressure: "c3st",
+  get_hired: "recruitment",
+  academic_entrance: "recruitment",
+  improve_speaking: "development",
+  perform_under_pressure: "learning",
   all_three: null,
 };
 
@@ -37,7 +37,7 @@ export interface ModuleFocusEventDetail {
 }
 
 export function isModuleId(v: unknown): v is ModuleId {
-  return v === "landit" || v === "orate" || v === "c3st";
+  return v === "recruitment" || v === "development" || v === "learning";
 }
 
 /**
@@ -85,7 +85,7 @@ export function resolveModuleFocusState(params: {
     new Set((activeModules ?? []).filter(isModuleId))
   );
 
-  // Explicit single-module profile (e.g., Gistest with ["landit"] or switched focus)
+  // Explicit single-module profile (e.g., ["recruitment"] or switched focus)
   if (validActive.length === 1) {
     return {
       isAllThree: false,
