@@ -228,7 +228,7 @@ def _verify_service_key(provided_key: Optional[str]) -> None:
 
 @app.cls(
     image=image,
-    gpu="L4",
+    gpu=["T4", "L4", "A10G"],
     timeout=300,
     scaledown_window=180,
     volumes={"/root/.cache/huggingface": hf_cache},
