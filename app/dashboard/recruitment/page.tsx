@@ -1,7 +1,7 @@
 import { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, FileText, Mail, Mic, DollarSign } from "lucide-react";
-import IntakeGate from "@/components/intake/IntakeGate";
+import ModuleProfileBar from "@/components/intake/ModuleProfileBar";
 import { EvaluationPreviewCard } from "@/components/evaluation/EvaluationPreviewCard";
 
 export const dynamic = "force-dynamic";
@@ -61,8 +61,6 @@ const tools = [
 export default async function RecruitmentPage() {
   // No redirect — guests can browse the tool cards
   return (
-    <>
-      <IntakeGate module="recruitment" />
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
       {/* Header */}
       <div className="mb-10">
@@ -79,7 +77,10 @@ export default async function RecruitmentPage() {
       </div>
 
       {/* Pre-Session Evaluation Transparency Preview */}
-      <EvaluationPreviewCard module="recruitment" className="mb-8" />
+      <EvaluationPreviewCard module="recruitment" className="mb-6" />
+
+      {/* Active Career Profile Bar + Cross-Module Synced Intake Modal */}
+      <ModuleProfileBar module="recruitment" />
 
       {/* Tool Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -150,6 +151,5 @@ export default async function RecruitmentPage() {
         </div>
       </div>
     </div>
-    </>
   );
 }

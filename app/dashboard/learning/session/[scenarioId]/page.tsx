@@ -326,11 +326,16 @@ function LearningSessionContent() {
           const res = await fetch("/api/user/module-preferences?module=learning");
           if (res.ok && !cancelled) {
             const data = await res.json();
-            if (data?.preferences && typeof data.preferences === "object") {
-              const dbPrefs = data.preferences as Record<string, unknown>;
-              setIntakeContext(dbPrefs);
+            const resolvedPrefs =
+              (data?.prefill && typeof data.prefill === "object"
+                ? data.prefill
+                : data?.preferences && typeof data.preferences === "object"
+                ? data.preferences
+                : null) as Record<string, unknown> | null;
+            if (resolvedPrefs) {
+              setIntakeContext(resolvedPrefs);
               try {
-                localStorage.setItem("presenz_intake_learning", JSON.stringify(dbPrefs));
+                localStorage.setItem("presenz_intake_learning", JSON.stringify(resolvedPrefs));
               } catch {
                 // Ignore storage quota errors
               }

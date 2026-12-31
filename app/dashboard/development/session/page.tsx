@@ -9,6 +9,7 @@ import {
   Play,
   ChevronDown,
   Loader2,
+  Sparkles,
 } from "lucide-react";
 import SpeechResultsLayout from "@/components/sessions/SpeechResultsLayout";
 import SpeechSessionRoom, {
@@ -17,6 +18,7 @@ import SpeechSessionRoom, {
 } from "@/components/sessions/SpeechSessionRoom";
 import CameraOptInControl from "@/components/sessions/CameraOptInControl";
 import type { NonverbalAnalysisResult } from "@/lib/nonverbal-brain";
+import { EXPERIENCE_LABELS } from "@/lib/intake-context";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -127,6 +129,14 @@ const audienceOptions = [
   "Clients / Customers",
 ];
 
+const DEV_AUDIENCE_TO_OPTION: Record<string, string> = {
+  executives: "Board of Directors",
+  peers: "My Team",
+  clients: "Clients / Customers",
+  general_public: "General Audience",
+  academic: "Conference Audience",
+};
+
 const targetDurations = [
   { value: 60, label: "1 minute" },
   { value: 120, label: "2 minutes" },
@@ -193,29 +203,55 @@ export default function DevelopmentPracticeSession() {
   // ─── Intake context ─────────────────────────────────────────────────────────
   const [intakeContext, setIntakeContext] = useState<Record<string, unknown> | null>(null);
 
+  // ─── Phase & Setup state ─────────────────────────────────────────────────
+  const [phase, setPhase] = useState<Phase>("setup");
+  const [selectedDrill, setSelectedDrill] = useState(drillTypes[0]);
+  const [topic, setTopic] = useState("");
+  const [targetAudience, setTargetAudience] = useState("");
+  const [targetDuration, setTargetDuration] = useState(120);
+  const [cameraOptIn, setCameraOptIn] = useState(false);
+
   useEffect(() => {
-    let hasLocal = false;
+    const applyDevContext = (ctx: Record<string, unknown>) => {
+      setIntakeContext(ctx);
+      const rawAud =
+        typeof ctx.development_audience === "string"
+          ? ctx.development_audience.trim()
+          : "";
+      const mappedAudience = DEV_AUDIENCE_TO_OPTION[rawAud];
+      if (mappedAudience) {
+        setTargetAudience((prev) => (prev ? prev : mappedAudience));
+      }
+    };
+
     try {
       const raw = localStorage.getItem("presenz_intake_development");
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
-          setIntakeContext(parsed);
-          hasLocal = true;
+          applyDevContext(parsed as Record<string, unknown>);
         }
       }
     } catch {}
 
-    if (!hasLocal && effectivelySignedIn) {
+    if (effectivelySignedIn) {
       let cancelled = false;
       fetch("/api/user/module-preferences?module=development")
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
-          if (cancelled || !data?.preferences) return;
-          const prefs = data.preferences as Record<string, unknown>;
-          setIntakeContext(prefs);
+          if (cancelled || !data) return;
+          const resolved = (data.prefill ?? data.preferences) as Record<string, unknown> | null;
+          if (!resolved) return;
+          applyDevContext(resolved);
           try {
-            localStorage.setItem("presenz_intake_development", JSON.stringify(prefs));
+            localStorage.setItem(
+              "presenz_intake_development",
+              JSON.stringify({
+                ...resolved,
+                __completed: !!data.preferences?.intake_completed_at,
+                __skipped: !!data.preferences?.intake_skipped,
+              })
+            );
           } catch {}
         })
         .catch(() => {});
@@ -224,14 +260,6 @@ export default function DevelopmentPracticeSession() {
       };
     }
   }, [effectivelySignedIn]);
-
-  // ─── Phase & Setup state ─────────────────────────────────────────────────
-  const [phase, setPhase] = useState<Phase>("setup");
-  const [selectedDrill, setSelectedDrill] = useState(drillTypes[0]);
-  const [topic, setTopic] = useState("");
-  const [targetAudience, setTargetAudience] = useState("");
-  const [targetDuration, setTargetDuration] = useState(120);
-  const [cameraOptIn, setCameraOptIn] = useState(false);
 
   // ─── Analysis state ──────────────────────────────────────────────────────
   const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
@@ -294,6 +322,34 @@ export default function DevelopmentPracticeSession() {
       {/* ── STEP 1: SETUP ─────────────────────────────────────────────────── */}
       {phase === "setup" && (
         <div className="space-y-6">
+          {/* Synced cross-module context pill */}
+          {(() => {
+            const sharedRole =
+              typeof intakeContext?.shared_role === "string"
+                ? intakeContext.shared_role.trim()
+                : "";
+            const sharedIndustry =
+              typeof intakeContext?.shared_industry === "string"
+                ? intakeContext.shared_industry.trim()
+                : "";
+            const sharedExp =
+              typeof intakeContext?.shared_experience === "string"
+                ? intakeContext.shared_experience.trim()
+                : "";
+            const expLabel = sharedExp ? EXPERIENCE_LABELS[sharedExp] ?? "" : "";
+            const parts = [sharedRole, sharedIndustry, expLabel].filter(Boolean);
+            if (parts.length === 0) return null;
+            return (
+              <div className="px-4 py-3 rounded-xl bg-chamber/70 border border-edge/20 flex items-center gap-2.5 text-xs text-clean">
+                <Sparkles size={14} className="text-clean flex-shrink-0" />
+                <span className="truncate">
+                  <span className="text-edge/75">Tailored for </span>
+                  <span className="font-bold text-clean">{parts.join(" · ")}</span>
+                </span>
+              </div>
+            );
+          })()}
+
           {/* Drill type */}
           <div>
             <label className="block text-edge/70 text-xs font-semibold uppercase tracking-wider mb-3">

@@ -2,12 +2,13 @@
 
 // ─────────────────────────────────────────────────────────────────────────────
 // components/intake/DevelopmentIntakeForm.tsx — Development Module Intake
-// Sprint: Intake Forms — 2026-08-02
+// Sprint: DEC-007 Unified Cross-Module Profile Sync
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useState } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Sparkles } from "lucide-react";
 import type { DevelopmentFormData } from "@/hooks/useModuleIntake";
+import { EXPERIENCE_LABELS, normalizePressureLevel } from "@/lib/intake-context";
 
 // ─── Data ─────────────────────────────────────────────────────────────────────
 
@@ -45,6 +46,30 @@ interface Props {
 }
 
 export default function DevelopmentIntakeForm({ prefillData, onSubmit, onSkip }: Props) {
+  const sharedRole =
+    typeof prefillData?.shared_role === "string" ? prefillData.shared_role.trim() : "";
+  const sharedIndustry =
+    typeof prefillData?.shared_industry === "string" ? prefillData.shared_industry.trim() : "";
+  const sharedExperience =
+    typeof prefillData?.shared_experience === "string" ? prefillData.shared_experience.trim() : "";
+  const sharedPressure = normalizePressureLevel(
+    typeof prefillData?.shared_pressure_level === "string"
+      ? prefillData.shared_pressure_level
+      : null
+  );
+  const syncedFrom =
+    prefillData?.synced_from === "recruitment" || prefillData?.synced_from === "learning"
+      ? (prefillData.synced_from as "recruitment" | "learning")
+      : null;
+
+  const sharedLevelLabel =
+    (sharedExperience && EXPERIENCE_LABELS[sharedExperience]) ||
+    (sharedPressure
+      ? sharedPressure.charAt(0).toUpperCase() + sharedPressure.slice(1)
+      : "");
+
+  const isEditing = Boolean(prefillData?.intake_completed_at || prefillData?.__completed);
+
   const [speakingContext, setSpeakingContext] = useState<string>(
     (prefillData?.development_context as string) ?? ""
   );
@@ -91,6 +116,8 @@ export default function DevelopmentIntakeForm({ prefillData, onSubmit, onSkip }:
     }
   }
 
+  const syncedSummaryParts = [sharedRole, sharedIndustry, sharedLevelLabel].filter(Boolean);
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -106,6 +133,27 @@ export default function DevelopmentIntakeForm({ prefillData, onSubmit, onSkip }:
         </p>
       </div>
 
+      {/* Synced cross-module career pill */}
+      {syncedSummaryParts.length > 0 && (
+        <div className="px-4 py-3 rounded-xl bg-edge/10 border border-edge/25 flex items-start gap-2.5 text-xs text-clean">
+          <Sparkles size={14} className="text-clean flex-shrink-0 mt-0.5" />
+          <div className="min-w-0 leading-relaxed">
+            <span className="text-edge/75">
+              Synced from your{" "}
+              {syncedFrom === "recruitment"
+                ? "Recruitment"
+                : syncedFrom === "learning"
+                ? "Learning"
+                : "Presenz"}{" "}
+              profile:{" "}
+            </span>
+            <span className="font-bold text-clean">
+              {syncedSummaryParts.join(" · ")}
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* Speaking context */}
       <div>
         <label className="block text-edge/80 text-xs font-semibold uppercase tracking-wider mb-2">
@@ -115,6 +163,7 @@ export default function DevelopmentIntakeForm({ prefillData, onSubmit, onSkip }:
           {SPEAKING_CONTEXTS.map((opt) => (
             <button
               key={opt.value}
+              type="button"
               role="radio"
               aria-checked={speakingContext === opt.value}
               onClick={() => setSpeakingContext(opt.value)}
@@ -145,6 +194,7 @@ export default function DevelopmentIntakeForm({ prefillData, onSubmit, onSkip }:
           {AUDIENCE_TYPES.map((opt) => (
             <button
               key={opt.value}
+              type="button"
               role="radio"
               aria-checked={audience === opt.value}
               onClick={() => setAudience(opt.value)}
@@ -178,6 +228,8 @@ export default function DevelopmentIntakeForm({ prefillData, onSubmit, onSkip }:
             return (
               <button
                 key={opt.value}
+                type="button"
+                aria-pressed={checked}
                 onClick={() => toggleWeakness(opt.value)}
                 disabled={disabled}
                 className={`w-full px-4 py-3 rounded-xl border text-left transition-all duration-150 flex items-center gap-3 ${
@@ -204,10 +256,14 @@ export default function DevelopmentIntakeForm({ prefillData, onSubmit, onSkip }:
 
       {/* Session goal */}
       <div>
-        <label className="block text-edge/80 text-xs font-semibold uppercase tracking-wider mb-2">
+        <label
+          htmlFor="development-session-goal"
+          className="block text-edge/80 text-xs font-semibold uppercase tracking-wider mb-2"
+        >
           What does success look like after this session?
         </label>
         <textarea
+          id="development-session-goal"
           rows={3}
           maxLength={240}
           placeholder="e.g. I want to get through a 5-minute pitch without filler words. I have a board presentation in 2 weeks."
@@ -223,17 +279,24 @@ export default function DevelopmentIntakeForm({ prefillData, onSubmit, onSkip }:
       {/* CTAs */}
       <div className="flex flex-col gap-2 pt-1">
         <button
+          type="button"
           onClick={handleSubmit}
           disabled={submitting}
           className="w-full bg-edge/20 hover:bg-edge/30 border border-edge/30 text-clean font-bold py-3.5 rounded-full transition-all flex items-center justify-center gap-2 disabled:opacity-60"
         >
-          {submitting ? "Saving…" : "Start My Session"} <ArrowRight size={16} />
+          {submitting
+            ? "Saving…"
+            : isEditing
+            ? "Save Speaking Profile"
+            : "Start My Session"}{" "}
+          <ArrowRight size={16} />
         </button>
         <button
+          type="button"
           onClick={onSkip}
           className="w-full text-edge/50 hover:text-edge text-xs py-2 transition-colors"
         >
-          Skip for now
+          {isEditing ? "Cancel" : "Skip for now"}
         </button>
       </div>
     </div>

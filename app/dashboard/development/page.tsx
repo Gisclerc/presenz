@@ -1,7 +1,7 @@
 import { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Mic, BarChart2, BookOpen, Target, Flame } from "lucide-react";
-import IntakeGate from "@/components/intake/IntakeGate";
+import ModuleProfileBar from "@/components/intake/ModuleProfileBar";
 import { EvaluationPreviewCard } from "@/components/evaluation/EvaluationPreviewCard";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
@@ -91,8 +91,6 @@ export default async function DevelopmentPage() {
 
   // No redirect — guests can browse the tools
   return (
-    <>
-      <IntakeGate module="development" />
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
       {/* Header */}
       <div className="mb-10">
@@ -142,7 +140,10 @@ export default async function DevelopmentPage() {
       )}
 
       {/* Pre-Session Evaluation Transparency Preview */}
-      <EvaluationPreviewCard module="development" className="mb-8" />
+      <EvaluationPreviewCard module="development" className="mb-6" />
+
+      {/* Active Speaking Profile Bar + Cross-Module Synced Intake Modal */}
+      <ModuleProfileBar module="development" />
 
       {/* What Development measures */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
@@ -222,6 +223,5 @@ export default async function DevelopmentPage() {
         </p>
       </div>
     </div>
-    </>
   );
 }

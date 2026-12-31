@@ -22,6 +22,7 @@ import InterviewSessionActive, {
 } from "@/components/sessions/InterviewSessionActive";
 import CameraOptInControl from "@/components/sessions/CameraOptInControl";
 import type { QuestionRecord as HookQuestionRecord } from "@/components/sessions/useInterviewSession";
+import { PRESENZ_INDUSTRIES } from "@/lib/intake-context";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Setup page data
@@ -74,19 +75,7 @@ const academicSessionTypes = [
   },
 ];
 
-const industries = [
-  "Technology / Software",
-  "Finance / Banking",
-  "Consulting",
-  "Healthcare",
-  "Marketing",
-  "Sales",
-  "Operations",
-  "Product Management",
-  "Design / UX",
-  "Data / Analytics",
-  "Other",
-];
+const industries = [...PRESENZ_INDUSTRIES];
 
 const roles = [
   "Entry Level (0-2 years)",
@@ -261,25 +250,23 @@ export default function InterviewPrepPage() {
       }
     }
 
-    let foundLocal = false;
     try {
       const raw = localStorage.getItem("presenz_intake_recruitment");
       if (raw) {
         const parsed = JSON.parse(raw) as Record<string, unknown>;
         applyIntakePrefill(parsed);
-        if (parsed.recruitment_target_role || parsed.recruitment_industry) {
-          foundLocal = true;
-        }
       }
     } catch {}
 
-    // If localStorage is empty (e.g. first visit on mobile after completing intake on desktop),
-    // fetch saved Recruitment preferences from DB and pre-fill automatically.
-    if (!foundLocal && isLoaded && userId) {
+    // Always hydrate authoritative cross-module prefill from DB when authenticated
+    // so profiles entered in Learning carry into Mock Interview immediately.
+    if (isLoaded && userId) {
+      let cancelled = false;
       fetch("/api/user/module-preferences?module=recruitment")
         .then((res) => (res.ok ? res.json() : null))
         .then((json) => {
-          const prefs = json?.preferences as Record<string, unknown> | null;
+          if (cancelled || !json) return;
+          const prefs = (json.prefill ?? json.preferences) as Record<string, unknown> | null;
           if (prefs) {
             applyIntakePrefill(prefs);
             try {
@@ -287,14 +274,17 @@ export default function InterviewPrepPage() {
                 "presenz_intake_recruitment",
                 JSON.stringify({
                   ...prefs,
-                  __completed: !!prefs.intake_completed_at,
-                  __skipped: !!prefs.intake_skipped,
+                  __completed: !!json.preferences?.intake_completed_at,
+                  __skipped: !!json.preferences?.intake_skipped,
                 })
               );
             } catch {}
           }
         })
         .catch(() => {});
+      return () => {
+        cancelled = true;
+      };
     }
   }, [isLoaded, userId, applyIntakePrefill]);
 
@@ -517,7 +507,11 @@ export default function InterviewPrepPage() {
       <div className="space-y-5">
         {prefilledFromIntake && !isAcademic && (
           <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-signal/10 border border-signal/20 text-xs text-clean/85">
-            <span>Pre-filled from your Recruitment profile — edit anytime below or start right away.</span>
+            <span>
+              {intakeContext?.synced_from === "learning"
+                ? "Synced from your Learning profile — edit anytime below or start right away."
+                : "Pre-filled from your Recruitment profile — edit anytime below or start right away."}
+            </span>
           </div>
         )}
         {/* Primary fields */}

@@ -22,6 +22,10 @@ export interface DevelopmentIntakeData {
   development_audience?: string;
   development_weaknesses?: string[];
   development_session_goal?: string;
+  shared_industry?: string;
+  shared_role?: string;
+  shared_experience?: string;
+  shared_pressure_level?: string;
 }
 
 export interface LearningIntakeData {
@@ -33,9 +37,41 @@ export interface LearningIntakeData {
 
 export type IntakeData = RecruitmentIntakeData | DevelopmentIntakeData | LearningIntakeData;
 
+export interface SharedProfile {
+  industry: string;
+  role: string;
+  experience: string;
+  pressureLevel: string;
+  sourceModule: "recruitment" | "learning" | null;
+}
+
+// ─── Unified Industry List ────────────────────────────────────────────────────
+
+export const PRESENZ_INDUSTRIES: readonly string[] = [
+  "Technology / Software",
+  "Security & Public Safety",
+  "Healthcare",
+  "Finance / Banking",
+  "Hospitality & Retail",
+  "Government / Public Sector",
+  "Trades & Logistics",
+  "Education",
+  "Consulting",
+  "Sales",
+  "Marketing",
+  "Operations",
+  "Product Management",
+  "Design / UX",
+  "Data / Analytics",
+  "Legal",
+  "Real Estate",
+  "Nonprofit / Community",
+  "Other",
+];
+
 // ─── Experience label map ─────────────────────────────────────────────────────
 
-const EXPERIENCE_LABELS: Record<string, string> = {
+export const EXPERIENCE_LABELS: Record<string, string> = {
   student: "Student / Intern (0 years)",
   early: "Early Career (1-2 years)",
   building: "Building Momentum (3-5 years)",
@@ -136,6 +172,65 @@ export function getPressureCalibration(
   return PRESSURE_CALIBRATIONS[normalized];
 }
 
+// ─── Cross-Module Bidirectional Mapping Helpers ───────────────────────────────
+
+export function experienceToPressureLevel(
+  experience?: string | null
+): PressureLevel | "" {
+  if (!experience || typeof experience !== "string") return "";
+  switch (experience.trim().toLowerCase()) {
+    case "student":
+    case "early":
+      return "beginner";
+    case "building":
+      return "intermediate";
+    case "seasoned":
+      return "advanced";
+    case "senior":
+      return "expert";
+    default:
+      return "";
+  }
+}
+
+export function pressureLevelToExperience(pressure?: string | null): string {
+  const normalized = normalizePressureLevel(pressure);
+  switch (normalized) {
+    case "beginner":
+      return "early";
+    case "intermediate":
+      return "building";
+    case "advanced":
+      return "seasoned";
+    case "expert":
+      return "senior";
+    default:
+      return "";
+  }
+}
+
+export function experienceToDevelopmentDefaults(experience?: string | null): {
+  development_audience: string;
+  development_context: string;
+} {
+  if (!experience || typeof experience !== "string") {
+    return { development_audience: "", development_context: "" };
+  }
+  switch (experience.trim().toLowerCase()) {
+    case "student":
+    case "early":
+      return { development_audience: "peers", development_context: "everyday" };
+    case "building":
+      return { development_audience: "peers", development_context: "presentation" };
+    case "seasoned":
+      return { development_audience: "clients", development_context: "presentation" };
+    case "senior":
+      return { development_audience: "executives", development_context: "pitch" };
+    default:
+      return { development_audience: "", development_context: "" };
+  }
+}
+
 // ─── Recruitment context builder ──────────────────────────────────────────────
 
 export function buildRecruitmentContext(data: RecruitmentIntakeData): string {
@@ -172,6 +267,21 @@ Prioritize addressing their stated challenge when giving feedback.
 export function buildDevelopmentContext(data: DevelopmentIntakeData): string {
   const lines: string[] = [];
 
+  if (data.shared_industry) {
+    lines.push(`- Industry: ${data.shared_industry}`);
+  }
+  if (data.shared_role) {
+    lines.push(`- Role: ${data.shared_role}`);
+  }
+  if (data.shared_experience) {
+    lines.push(
+      `- Career Level: ${EXPERIENCE_LABELS[data.shared_experience] ?? data.shared_experience}`
+    );
+  } else if (data.shared_pressure_level) {
+    const normalized = normalizePressureLevel(data.shared_pressure_level);
+    const label = normalized ? PRESSURE_LABELS[normalized] : data.shared_pressure_level;
+    lines.push(`- Career / Pressure Level: ${label}`);
+  }
   if (data.development_context) {
     const ctx = data.development_context.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
     lines.push(`- Speaking Context: ${ctx}`);
@@ -196,7 +306,7 @@ export function buildDevelopmentContext(data: DevelopmentIntakeData): string {
 ${lines.join("\n")}
 
 Weight your feedback toward their stated weaknesses.
-Frame recommendations for their specific audience type.
+Frame recommendations for their specific role, industry, and audience type.
 
 `;
 }

@@ -203,6 +203,7 @@ export default function LearningPage() {
   const {
     showIntakeModal,
     intakeData,
+    syncedFrom,
     isLoading: intakeLoading,
     saveIntake,
     skipIntake,
@@ -394,8 +395,16 @@ export default function LearningPage() {
               <UserCheck size={18} className="text-cleared" />
             </div>
             <div className="min-w-0">
-              <div className="text-[11px] font-black uppercase tracking-widest text-cleared mb-0.5">
-                Active Training Profile
+              <div className="flex flex-wrap items-center gap-2 mb-0.5">
+                <span className="text-[11px] font-black uppercase tracking-widest text-cleared">
+                  Active Training Profile
+                </span>
+                {syncedFrom === "recruitment" && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-cleared/15 text-cleared border border-cleared/30">
+                    <Sparkles size={10} />
+                    Synced from Recruitment
+                  </span>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                 <span className="text-clean font-bold truncate">

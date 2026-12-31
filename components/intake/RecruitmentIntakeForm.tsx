@@ -2,31 +2,15 @@
 
 // ─────────────────────────────────────────────────────────────────────────────
 // components/intake/RecruitmentIntakeForm.tsx — Recruitment Module Intake
-// Sprint: Intake Forms — 2026-08-02
+// Sprint: DEC-007 Unified Cross-Module Profile Sync
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useState } from "react";
-import { ArrowRight, ChevronDown } from "lucide-react";
+import { ArrowRight, ChevronDown, Sparkles } from "lucide-react";
 import type { RecruitmentFormData } from "@/hooks/useModuleIntake";
+import { PRESENZ_INDUSTRIES } from "@/lib/intake-context";
 
 // ─── Data ─────────────────────────────────────────────────────────────────────
-
-const INDUSTRIES = [
-  "Technology / Software",
-  "Finance / Banking",
-  "Consulting",
-  "Healthcare",
-  "Marketing",
-  "Sales",
-  "Operations",
-  "Product Management",
-  "Design / UX",
-  "Data / Analytics",
-  "Education",
-  "Legal",
-  "Real Estate",
-  "Other",
-];
 
 const EXPERIENCE_OPTIONS = [
   { value: "student",  emoji: "🎓", label: "Student / Intern",      sub: "0 years" },
@@ -52,10 +36,24 @@ interface Props {
 }
 
 export default function RecruitmentIntakeForm({ prefillData, onSubmit, onSkip }: Props) {
+  const prefilledIndustry =
+    typeof prefillData?.recruitment_industry === "string"
+      ? prefillData.recruitment_industry.trim()
+      : "";
+  const isCustomPrefill =
+    prefilledIndustry.length > 0 && !PRESENZ_INDUSTRIES.includes(prefilledIndustry);
+  const syncedFrom =
+    prefillData?.synced_from === "learning" || prefillData?.synced_from === "recruitment"
+      ? (prefillData.synced_from as string)
+      : null;
+  const isEditing = Boolean(prefillData?.intake_completed_at || prefillData?.__completed);
+
   const [industry, setIndustry] = useState<string>(
-    (prefillData?.recruitment_industry as string) ?? ""
+    isCustomPrefill ? "Other" : prefilledIndustry
   );
-  const [customIndustry, setCustomIndustry] = useState<string>("");
+  const [customIndustry, setCustomIndustry] = useState<string>(
+    isCustomPrefill ? prefilledIndustry : ""
+  );
   const [targetRole, setTargetRole] = useState<string>(
     (prefillData?.recruitment_target_role as string) ?? ""
   );
@@ -119,21 +117,35 @@ export default function RecruitmentIntakeForm({ prefillData, onSubmit, onSkip }:
         </p>
       </div>
 
+      {/* Cross-module sync banner */}
+      {syncedFrom && (
+        <div className="px-4 py-3 rounded-xl bg-signal/10 border border-signal/30 flex items-center gap-2.5 text-xs text-clean">
+          <Sparkles size={14} className="text-signal flex-shrink-0" />
+          <span>
+            Synced from your {syncedFrom === "learning" ? "Learning" : "Presenz"} profile — review or add your interview focus.
+          </span>
+        </div>
+      )}
+
       {/* Industry */}
       <div>
-        <label className="block text-edge/80 text-xs font-semibold uppercase tracking-wider mb-2">
+        <label
+          htmlFor="recruitment-industry"
+          className="block text-edge/80 text-xs font-semibold uppercase tracking-wider mb-2"
+        >
           What industry are you in — or targeting?
         </label>
         <div className="relative">
           <select
+            id="recruitment-industry"
             value={industry}
             onChange={(e) => setIndustry(e.target.value)}
             className="w-full bg-obsidian/60 border border-edge/20 text-clean rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-signal/60 transition-colors appearance-none cursor-pointer"
           >
             <option value="" disabled className="text-edge/40 bg-chamber">
-              e.g. Technology, Finance, Healthcare…
+              e.g. Technology, Security &amp; Public Safety, Healthcare, Finance…
             </option>
-            {INDUSTRIES.map((ind) => (
+            {PRESENZ_INDUSTRIES.map((ind) => (
               <option key={ind} value={ind} className="bg-chamber">
                 {ind}
               </option>
@@ -147,6 +159,7 @@ export default function RecruitmentIntakeForm({ prefillData, onSubmit, onSkip }:
         {industry === "Other" && (
           <input
             type="text"
+            aria-label="Custom industry"
             placeholder="Type your industry"
             value={customIndustry}
             onChange={(e) => setCustomIndustry(e.target.value)}
@@ -160,12 +173,16 @@ export default function RecruitmentIntakeForm({ prefillData, onSubmit, onSkip }:
 
       {/* Target role */}
       <div>
-        <label className="block text-edge/80 text-xs font-semibold uppercase tracking-wider mb-2">
+        <label
+          htmlFor="recruitment-target-role"
+          className="block text-edge/80 text-xs font-semibold uppercase tracking-wider mb-2"
+        >
           What role are you going for?
         </label>
         <input
+          id="recruitment-target-role"
           type="text"
-          placeholder="e.g. Senior Product Manager, Software Engineer, Marketing Director"
+          placeholder="e.g. Senior Product Manager, Software Engineer, Security Officer"
           value={targetRole}
           onChange={(e) => setTargetRole(e.target.value)}
           className="w-full bg-obsidian/60 border border-edge/20 text-clean placeholder-edge/40 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-signal/60 transition-colors"
@@ -191,6 +208,7 @@ export default function RecruitmentIntakeForm({ prefillData, onSubmit, onSkip }:
           {EXPERIENCE_OPTIONS.map((opt) => (
             <button
               key={opt.value}
+              type="button"
               role="radio"
               aria-checked={experience === opt.value}
               onClick={() => setExperience(opt.value)}
@@ -226,6 +244,8 @@ export default function RecruitmentIntakeForm({ prefillData, onSubmit, onSkip }:
             return (
               <button
                 key={opt.value}
+                type="button"
+                aria-pressed={checked}
                 onClick={() => togglePractice(opt.value)}
                 className={`px-3 py-2.5 rounded-xl border text-sm font-medium transition-all duration-150 flex items-center gap-2 ${
                   checked
@@ -250,10 +270,14 @@ export default function RecruitmentIntakeForm({ prefillData, onSubmit, onSkip }:
 
       {/* Challenge */}
       <div>
-        <label className="block text-edge/80 text-xs font-semibold uppercase tracking-wider mb-2">
+        <label
+          htmlFor="recruitment-challenge"
+          className="block text-edge/80 text-xs font-semibold uppercase tracking-wider mb-2"
+        >
           What&apos;s your biggest challenge right now?
         </label>
         <textarea
+          id="recruitment-challenge"
           rows={3}
           maxLength={280}
           placeholder="e.g. I freeze up in technical rounds. I never know what to ask for in salary negotiations. My resume isn't getting callbacks."
@@ -272,17 +296,24 @@ export default function RecruitmentIntakeForm({ prefillData, onSubmit, onSkip }:
       {/* CTAs */}
       <div className="flex flex-col gap-2 pt-1">
         <button
+          type="button"
           onClick={handleSubmit}
           disabled={submitting}
           className="w-full bg-signal hover:bg-depth text-white font-bold py-3.5 rounded-full transition-all flex items-center justify-center gap-2 disabled:opacity-60"
         >
-          {submitting ? "Saving…" : "Let's Get to Work"} <ArrowRight size={16} />
+          {submitting
+            ? "Saving…"
+            : isEditing
+            ? "Save Career Profile"
+            : "Let's Get to Work"}{" "}
+          <ArrowRight size={16} />
         </button>
         <button
+          type="button"
           onClick={onSkip}
           className="w-full text-edge/50 hover:text-edge text-xs py-2 transition-colors"
         >
-          Skip for now
+          {isEditing ? "Cancel" : "Skip for now"}
         </button>
       </div>
     </div>

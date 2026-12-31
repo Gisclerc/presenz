@@ -6,32 +6,11 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useState } from "react";
-import { ArrowRight, ChevronDown } from "lucide-react";
+import { ArrowRight, ChevronDown, Sparkles } from "lucide-react";
 import type { LearningFormData } from "@/hooks/useModuleIntake";
+import { PRESENZ_INDUSTRIES } from "@/lib/intake-context";
 
 // ─── Data ─────────────────────────────────────────────────────────────────────
-
-const INDUSTRIES = [
-  "Technology / Software",
-  "Security & Public Safety",
-  "Healthcare",
-  "Finance / Banking",
-  "Hospitality & Retail",
-  "Government / Public Sector",
-  "Trades & Logistics",
-  "Education",
-  "Consulting",
-  "Sales",
-  "Marketing",
-  "Operations",
-  "Product Management",
-  "Design / UX",
-  "Data / Analytics",
-  "Legal",
-  "Real Estate",
-  "Nonprofit / Community",
-  "Other",
-];
 
 const PRESSURE_LEVELS = [
   {
@@ -91,8 +70,10 @@ export default function LearningIntakeForm({ prefillData, onSubmit, onSkip }: Pr
     typeof prefillData?.learning_pressure_level === "string"
       ? prefillData.learning_pressure_level.trim()
       : "";
+  const syncedFrom =
+    prefillData?.synced_from === "recruitment" ? "recruitment" : null;
   const isCustomPrefill =
-    prefilledIndustry.length > 0 && !INDUSTRIES.includes(prefilledIndustry);
+    prefilledIndustry.length > 0 && !PRESENZ_INDUSTRIES.includes(prefilledIndustry);
   const isEditing = Boolean(
     prefilledIndustry || prefilledRole || prefilledPressure
   );
@@ -163,6 +144,16 @@ export default function LearningIntakeForm({ prefillData, onSubmit, onSkip }: Pr
         </p>
       </div>
 
+      {/* Synced from Recruitment banner */}
+      {syncedFrom === "recruitment" && (
+        <div className="px-4 py-3 rounded-xl bg-cleared/10 border border-cleared/30 flex items-center gap-2.5 text-xs text-clean">
+          <Sparkles size={14} className="text-cleared flex-shrink-0" />
+          <span>
+            Synced from Recruitment — adjust pressure or goals anytime.
+          </span>
+        </div>
+      )}
+
       {/* Industry */}
       <div>
         <label
@@ -181,7 +172,7 @@ export default function LearningIntakeForm({ prefillData, onSubmit, onSkip }: Pr
             <option value="" disabled className="text-edge/40 bg-chamber">
               e.g. Security &amp; Public Safety, Healthcare, Tech, Finance…
             </option>
-            {INDUSTRIES.map((ind) => (
+            {PRESENZ_INDUSTRIES.map((ind) => (
               <option key={ind} value={ind} className="bg-chamber">
                 {ind}
               </option>

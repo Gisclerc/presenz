@@ -4,7 +4,11 @@ import { headers } from "next/headers";
 import { generateGeminiText, parseGeminiJson } from "@/lib/gemini";
 import { pool } from "@/lib/db";
 import { logUserActivity } from "@/lib/activity";
-import { buildDevelopmentContext, type DevelopmentIntakeData } from "@/lib/intake-context";
+import {
+  buildDevelopmentContext,
+  pressureLevelToExperience,
+  type DevelopmentIntakeData,
+} from "@/lib/intake-context";
 
 export const maxDuration = 60;
 
@@ -103,8 +107,63 @@ export async function POST(req: NextRequest) {
 
   const { transcript, drillType, topic, duration, targetAudience, intakeContext } = body;
 
+  // Hydrate shared career context from DB if not already included on intakeContext
+  let resolvedIntakeContext: DevelopmentIntakeData | undefined = intakeContext;
+  if (!resolvedIntakeContext?.shared_industry && !resolvedIntakeContext?.shared_role) {
+    try {
+      const prefRes = await pool.query(
+        `SELECT mp.module,
+                mp.recruitment_industry,
+                mp.recruitment_target_role,
+                mp.recruitment_experience,
+                mp.learning_industry,
+                mp.learning_role,
+                mp.learning_pressure_level
+         FROM presenz_module_preferences mp
+         INNER JOIN presenz_user_profiles up ON up.id = mp.user_profile_id
+         WHERE up.clerk_user_id = $1
+           AND mp.module IN ('recruitment', 'learning')`,
+        [userId]
+      );
+      const rec = prefRes.rows.find((r) => r.module === "recruitment");
+      const learn = prefRes.rows.find((r) => r.module === "learning");
+      const sharedIndustry =
+        (typeof rec?.recruitment_industry === "string" && rec.recruitment_industry.trim()) ||
+        (typeof learn?.learning_industry === "string" && learn.learning_industry.trim()) ||
+        "";
+      const sharedRole =
+        (typeof rec?.recruitment_target_role === "string" && rec.recruitment_target_role.trim()) ||
+        (typeof learn?.learning_role === "string" && learn.learning_role.trim()) ||
+        "";
+      const sharedExperience =
+        (typeof rec?.recruitment_experience === "string" && rec.recruitment_experience.trim()) ||
+        pressureLevelToExperience(
+          typeof learn?.learning_pressure_level === "string"
+            ? learn.learning_pressure_level
+            : null
+        );
+      const sharedPressure =
+        typeof learn?.learning_pressure_level === "string"
+          ? learn.learning_pressure_level.trim()
+          : "";
+      if (sharedIndustry || sharedRole || sharedExperience || sharedPressure) {
+        resolvedIntakeContext = {
+          ...(resolvedIntakeContext ?? {}),
+          ...(sharedIndustry ? { shared_industry: sharedIndustry } : {}),
+          ...(sharedRole ? { shared_role: sharedRole } : {}),
+          ...(sharedExperience ? { shared_experience: sharedExperience } : {}),
+          ...(sharedPressure ? { shared_pressure_level: sharedPressure } : {}),
+        };
+      }
+    } catch {
+      // Non-fatal — proceed with client intakeContext if table/rows unavailable
+    }
+  }
+
   // Build intake context prefix for AI injection
-  const intakePrefix = intakeContext ? buildDevelopmentContext(intakeContext) : "";
+  const intakePrefix = resolvedIntakeContext
+    ? buildDevelopmentContext(resolvedIntakeContext)
+    : "";
 
   if (!transcript || transcript.trim().length < 20) {
     return NextResponse.json(
