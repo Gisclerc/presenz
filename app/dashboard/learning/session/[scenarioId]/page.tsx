@@ -1060,7 +1060,7 @@ function LearningSessionContent() {
   // PHASE: BRIEFING
   // ====================================================================
   if (phase === "briefing") {
-    const isTailoring = shouldTailor && (!intakeHydrated || previewLoading);
+    const isTailoring = !intakeHydrated || (shouldTailor && previewLoading);
     const tailoringMissing = shouldTailor && !previewScenario;
     const displayTitle = previewScenario?.title || scenario.title;
     const displaySubtitle = previewScenario?.subtitle || scenario.subtitle;
