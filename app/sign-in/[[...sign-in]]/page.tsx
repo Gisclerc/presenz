@@ -37,5 +37,15 @@ export default async function SignInPage({
     redirect(destination);
   }
 
-  return <SignInClient callbackUrl={destination} />;
+  const googleAuthEnabled = Boolean(
+    process.env.GOOGLE_CLIENT_ID?.trim() &&
+      process.env.GOOGLE_CLIENT_SECRET?.trim()
+  );
+
+  return (
+    <SignInClient
+      callbackUrl={destination}
+      googleAuthEnabled={googleAuthEnabled}
+    />
+  );
 }

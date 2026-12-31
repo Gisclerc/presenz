@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, ArrowLeft, CheckCircle2, KeyRound, Loader2 } from "lucide-react";
 import { resetPassword } from "@/lib/auth-client";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 
 interface ResetPasswordClientProps {
   token: string;
@@ -184,18 +185,18 @@ export default function ResetPasswordClient({
                   >
                     New password
                   </label>
-                  <input
+                  <PasswordInput
                     id="reset-new-password"
-                    type="password"
                     required
                     minLength={8}
                     autoComplete="new-password"
+                    disabled={loading}
                     value={newPassword}
                     onChange={(e) => {
                       setNewPassword(e.target.value);
                       if (error) setError(null);
                     }}
-                    className="w-full bg-obsidian border border-edge/20 text-clean focus:border-signal rounded-lg px-4 py-2.5 text-sm outline-none transition-colors"
+                    className="w-full bg-obsidian border border-edge/20 text-clean focus:border-signal rounded-lg px-4 py-2.5 text-sm outline-none transition-colors disabled:opacity-50"
                     placeholder="At least 8 characters"
                   />
                 </div>
@@ -207,18 +208,18 @@ export default function ResetPasswordClient({
                   >
                     Confirm new password
                   </label>
-                  <input
+                  <PasswordInput
                     id="reset-confirm-password"
-                    type="password"
                     required
                     minLength={8}
                     autoComplete="new-password"
+                    disabled={loading}
                     value={confirmPassword}
                     onChange={(e) => {
                       setConfirmPassword(e.target.value);
                       if (error) setError(null);
                     }}
-                    className="w-full bg-obsidian border border-edge/20 text-clean focus:border-signal rounded-lg px-4 py-2.5 text-sm outline-none transition-colors"
+                    className="w-full bg-obsidian border border-edge/20 text-clean focus:border-signal rounded-lg px-4 py-2.5 text-sm outline-none transition-colors disabled:opacity-50"
                     placeholder="Re-enter your new password"
                   />
                 </div>

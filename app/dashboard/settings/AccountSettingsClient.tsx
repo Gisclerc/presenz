@@ -29,6 +29,7 @@ import {
   persistClientFocusModule,
 } from "@/lib/module-focus";
 import { ResetProfileDataCard } from "@/components/settings/ResetProfileDataCard";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 import { clearAllIntakeLocalCache } from "@/hooks/useModuleIntake";
 
 const CLIENT_STORAGE_KEYS = [
@@ -332,9 +333,8 @@ export default function AccountSettingsClient() {
               >
                 Current Password
               </label>
-              <input
+              <PasswordInput
                 id="current-password"
-                type="password"
                 autoComplete="current-password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
@@ -352,9 +352,8 @@ export default function AccountSettingsClient() {
                 >
                   New Password
                 </label>
-                <input
+                <PasswordInput
                   id="new-password"
-                  type="password"
                   autoComplete="new-password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
@@ -371,9 +370,8 @@ export default function AccountSettingsClient() {
                 >
                   Confirm New Password
                 </label>
-                <input
+                <PasswordInput
                   id="confirm-new-password"
-                  type="password"
                   autoComplete="new-password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}

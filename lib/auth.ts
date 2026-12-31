@@ -41,6 +41,9 @@ function isEduEmail(email: string): boolean {
   );
 }
 
+const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
+const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+
 export const auth = betterAuth({
   // Database adapter — uses same Drizzle connection as the app
   database: drizzleAdapter(db, {
@@ -89,13 +92,21 @@ export const auth = betterAuth({
     },
   },
 
+  // Account linking — allow trusted Google OAuth to link smoothly with existing accounts
+  account: {
+    accountLinking: {
+      enabled: true,
+      trustedProviders: ["google"],
+    },
+  },
+
   // Social providers (enabled only when credentials are configured)
-  ...(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
+  ...(googleClientId && googleClientSecret
     ? {
         socialProviders: {
           google: {
-            clientId: process.env.GOOGLE_CLIENT_ID,
-            clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+            clientId: googleClientId,
+            clientSecret: googleClientSecret,
           },
         },
       }
